@@ -21,9 +21,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -40,11 +43,20 @@ class WalkRepository(
     private val _activeWalk = MutableStateFlow<Walk?>(null)
     val activeWalk : StateFlow<Walk?> = _activeWalk.asStateFlow()
 
+    val walkActive : StateFlow<Boolean> = activeWalk
+        .map { it != null }
+        .stateIn(
+            scope = appScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
+
     private var publishJob: Job? = null
+
 
     suspend fun startWalk(destination: Place, route: Route): StartWalkResult {
         val me = authRepository.currentUser.value ?: return StartWalkResult.NotSignedIn
-        if (_activeWalk.value != null) return StartWalkResult.AlreadyInProgress
+        if (walkActive.value) return StartWalkResult.AlreadyInProgress
         if (route.points.size < 2 ) return StartWalkResult.InvalidRoute
 
         return try{
@@ -244,5 +256,4 @@ class WalkRepository(
             }
         awaitClose { registration.remove() }
     }
-
 }
