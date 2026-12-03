@@ -10,10 +10,9 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import com.example.luma.LumaApplication
+import com.example.luma.data.LumaApplication
 import com.example.luma.MainActivity
 import com.example.luma.R
-import com.google.api.Visibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

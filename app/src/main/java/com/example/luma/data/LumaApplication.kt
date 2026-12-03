@@ -1,7 +1,6 @@
-package com.example.luma
+package com.example.luma.data
 
 import android.app.Application
-import com.example.luma.data.AppContainer
 
 class LumaApplication: Application() {
 
@@ -11,5 +10,7 @@ class LumaApplication: Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+
+        container.initialize()
     }
 }

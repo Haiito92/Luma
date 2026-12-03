@@ -12,6 +12,7 @@ import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.distanceMeters
 import com.example.luma.data.local.guardian.GuardedResult
 import com.example.luma.data.local.guardian.GuardiansRepository
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -53,6 +54,29 @@ class WalkRepository(
 
     private var publishJob: Job? = null
 
+    suspend fun recoverActiveWalk(){
+        val me = authRepository.currentUser.value ?: return
+
+        try {
+            val walkRef = walks
+                .whereEqualTo("walkerId", me.documentId)
+                .limit(1)
+                .get()
+                .await()
+
+            if(walkRef.documents.isNotEmpty()){
+                val walkDocument = walkRef.documents[0]
+
+                val walk = walkFromDocument(walkDocument)
+
+                _activeWalk.value = walk
+                startPublishing(walk.id)
+            }
+        }
+        catch (e: FirebaseFirestoreException){
+
+        }
+    }
 
     suspend fun startWalk(destination: Place, route: Route): StartWalkResult {
         val me = authRepository.currentUser.value ?: return StartWalkResult.NotSignedIn
@@ -77,6 +101,7 @@ class WalkRepository(
                         "location" to GeoPoint(destination.latLng.latitude, destination.latLng.longitude)
                     ),
                     "startedAt" to FieldValue.serverTimestamp(),
+                    "heartBeatAt" to FieldValue.serverTimestamp(),
                     "route" to mapOf(
                         "points" to route.points.map { point ->
                             GeoPoint(point.latitude, point.longitude)
@@ -123,11 +148,19 @@ class WalkRepository(
         }
     }
 
-    suspend fun finishWalk() : FinishWalkResult {
-        val walk = _activeWalk.value ?: return FinishWalkResult.NoActiveWalk
+    private fun stopPublishing(){
         publishJob?.cancel()
         publishJob = null
+    }
+
+    fun clearActiveWalk(){
+        stopPublishing()
         _activeWalk.value = null
+    }
+
+    suspend fun finishWalk() : FinishWalkResult {
+        val walk = _activeWalk.value ?: return FinishWalkResult.NoActiveWalk
+        clearActiveWalk()
 
         return try {
 
@@ -141,9 +174,7 @@ class WalkRepository(
 
     suspend fun cancelWalk() : CancelWalkResult {
         val walk = _activeWalk.value ?: return CancelWalkResult.NoActiveWalk
-        publishJob?.cancel()
-        publishJob = null
-        _activeWalk.value = null
+        clearActiveWalk()
 
         return try {
 
@@ -227,33 +258,37 @@ class WalkRepository(
                     return@addSnapshotListener
                 }
 
-                val destinationData = snapshot.get("destination") as Map<String, Any>
-                val name = destinationData["name"] as String
-                val location = destinationData["location"] as GeoPoint
-
-                val routeData = snapshot.get("route") as Map<String, Any>
-                val pointsData = routeData["points"] as List<GeoPoint>
-                val distanceMeters = routeData["distanceMeters"] as Double
-                val durationSeconds = routeData["durationSeconds"] as Double
-
-                val position = snapshot.getGeoPoint("position")?: GeoPoint(0.0, 0.0)
-
-                val walk = Walk(
-                    id = walkId,
-                    destination = Place(
-                        name = name,
-                        latLng = LatLng(location.latitude, location.longitude)
-                    ),
-                    route = Route(
-                        points = pointsData.map { LatLng(it.latitude, it.longitude) },
-                        distanceMeters = distanceMeters,
-                        durationSeconds = durationSeconds
-                    ),
-                    LatLng(position.latitude, position.longitude)
-                )
+                val walk = walkFromDocument(snapshot)
 
                 trySend(ObserveWalkResult.Success(walk))
             }
         awaitClose { registration.remove() }
+    }
+
+    private fun walkFromDocument(walkDocSnapshot: DocumentSnapshot) : Walk{
+        val destinationData = walkDocSnapshot.get("destination") as Map<String, Any>
+        val name = destinationData["name"] as String
+        val location = destinationData["location"] as GeoPoint
+
+        val routeData = walkDocSnapshot.get("route") as Map<String, Any>
+        val pointsData = routeData["points"] as List<GeoPoint>
+        val distanceMeters = routeData["distanceMeters"] as Double
+        val durationSeconds = routeData["durationSeconds"] as Double
+
+        val position = walkDocSnapshot.getGeoPoint("position")?: GeoPoint(0.0, 0.0)
+
+        return Walk(
+            id = walkDocSnapshot.id,
+            destination = Place(
+                name = name,
+                latLng = LatLng(location.latitude, location.longitude)
+            ),
+            route = Route(
+                points = pointsData.map { LatLng(it.latitude, it.longitude) },
+                distanceMeters = distanceMeters,
+                durationSeconds = durationSeconds
+            ),
+            LatLng(position.latitude, position.longitude)
+        )
     }
 }

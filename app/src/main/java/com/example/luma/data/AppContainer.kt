@@ -6,6 +6,7 @@ import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.LocationRepository
 import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.SettingsRepository
+import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.walk.WalkRepository
 import com.example.luma.data.remote.OsmrApi
 import com.example.luma.data.remote.PhotonApi
@@ -14,6 +15,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -69,4 +72,28 @@ class AppContainer(context: Context) {
 
     val settingsRepository = SettingsRepository()
 
+    fun initialize(){
+        appScope.launch {
+            authRepository.authState.collect { authState ->
+                when (authState) {
+                    is AuthState.Authenticated -> {
+                        walkRepository.recoverActiveWalk()
+                    }
+
+                    is AuthState.Unauthenticated -> {
+                        walkRepository.clearActiveWalk()
+                    }
+
+                    is AuthState.Loading -> {
+                        // Wait for authentication to resolve
+                    }
+
+                    is AuthState.Error -> {
+                        // Wait for authentication to resolve
+                    }
+                }
+            }
+
+        }
+    }
 }
