@@ -1,8 +1,10 @@
 package com.example.luma.ui.map
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.icu.text.CaseMap
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,13 +17,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +69,7 @@ import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
 
 @Composable
-fun MapScreen(mapViewModel: MapViewModel = viewModel(factory = MapViewModelFactory)){
+fun MapScreen(mapViewModel: MapViewModel){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
@@ -290,6 +297,10 @@ fun CurrentWalk(
     onWalkCanceled: () -> Unit,
     onWalkFinished: () -> Unit
 ){
+
+    var showCancelAlertDialog by rememberSaveable { mutableStateOf(false) }
+    var showFinishAlertDialog by rememberSaveable { mutableStateOf(false) }
+
     Column(modifier = Modifier
         .fillMaxWidth()
         .fillMaxHeight()
@@ -307,11 +318,11 @@ fun CurrentWalk(
                 .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilledTonalButton({ onWalkCanceled() }, modifier = Modifier
+                FilledTonalButton({ showCancelAlertDialog = true }, modifier = Modifier
                     .weight(1.0f)) {
                     Text("Cancel")
                 }
-                FilledTonalButton({ onWalkFinished() }, modifier = Modifier
+                FilledTonalButton({ showFinishAlertDialog = true }, modifier = Modifier
                     .weight(1.0f)) {
                     Text("Finish")
                 }
@@ -332,6 +343,52 @@ fun CurrentWalk(
         }
 
     }
+
+    if(showCancelAlertDialog){
+        CurrentWalkAlertDialog(
+            title = "Do you want to cancel ?",
+            onDismiss = { showCancelAlertDialog = false },
+            onConfirm = {
+                showCancelAlertDialog = false
+                onWalkCanceled()
+            }
+        )
+    }
+
+    if(showFinishAlertDialog){
+        CurrentWalkAlertDialog(
+            title = "Did you arrive at destination ?",
+            onDismiss = { showFinishAlertDialog = false },
+            onConfirm = {
+                showFinishAlertDialog = false
+                onWalkFinished()
+            }
+        )
+    }
+}
+
+
+@Composable
+fun CurrentWalkAlertDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+){
+    AlertDialog(
+        onDismissRequest = { onDismiss() },
+        title = { Text(title) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm() }) {
+                Text("Confirm")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onDismiss() }) {
+                Text("Cancel")
+            }
+        },
+
+    )
 }
 
 @Preview

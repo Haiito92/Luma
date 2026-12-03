@@ -25,9 +25,13 @@ import com.example.luma.ui.map.MapScreen
 import com.example.luma.ui.settings.SettingsScreen
 import com.example.luma.ui.auth.SignUpScreen
 import com.example.luma.ui.followSos.FollowSosScreen
+import com.example.luma.ui.map.MapViewModel
 
 @Composable
-fun LumaApp(appViewModel: AppViewModel = viewModel(factory = AppViewModelFactory)) {
+fun LumaApp(
+    appViewModel: AppViewModel = viewModel(factory = AppViewModelFactory),
+    mapViewModel: MapViewModel
+) {
     val authState by appViewModel.authState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
@@ -107,7 +111,7 @@ fun LumaApp(appViewModel: AppViewModel = viewModel(factory = AppViewModelFactory
             composable("settings") {
                 SettingsScreen()
             }
-            composable("map") { MapScreen() }
+            composable("map") { MapScreen(mapViewModel) }
             composable("guardians") {
                 GuardiansScreen(
                 onViewSos = { walkId ->
