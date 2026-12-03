@@ -67,14 +67,30 @@ fun MapScreen(mapViewModel: MapViewModel = viewModel(factory = MapViewModelFacto
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* nothing to do: the service works either way */ }
+
+    fun requestNotificationsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val granted = results.values.any { it }      // fine OR coarse is enough
         mapViewModel.onLocationPermissionResult(granted)
+
+        requestNotificationsIfNeeded()
     }
 
-    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         val permissions = arrayOf(
@@ -84,27 +100,17 @@ fun MapScreen(mapViewModel: MapViewModel = viewModel(factory = MapViewModelFacto
         val alreadyGranted = permissions.any {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
-        if (alreadyGranted) mapViewModel.onLocationPermissionResult(true)
-        else permissionLauncher.launch(permissions)
-    }
+        if (alreadyGranted) {
+            mapViewModel.onLocationPermissionResult(true)
 
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* nothing to do: the service works either way */ }
-
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            requestNotificationsIfNeeded()
         }
+        else permissionLauncher.launch(permissions)
     }
 
     LaunchedEffect(state is MapUiState.WalkInProgress) {
         if(state is MapUiState.WalkInProgress){
             ContextCompat.startForegroundService(context, Intent(context, WalkService::class.java))
-
         }
     }
 

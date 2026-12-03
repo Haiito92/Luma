@@ -89,9 +89,6 @@ class AuthRepository (
                     onResult(Result.failure(exception))
                 }
 
-
-
-
         }.addOnFailureListener { exception ->
             onResult(Result.failure(exception))
         }

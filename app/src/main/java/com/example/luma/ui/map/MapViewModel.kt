@@ -62,7 +62,6 @@ class MapViewModel(
     }
 
     fun onQueryChange(newQuery: String){
-
         // We do a first update for the text to not lag
         _selectionState.update { current ->
             if (current is MapUiState.SelectingDestination) {

@@ -44,13 +44,15 @@ class GuardiansViewModel(
     private val _state = MutableStateFlow<GuardiansUiState>(GuardiansUiState.ViewingContacts())
     val state: StateFlow<GuardiansUiState> = _state.asStateFlow()
 
-    private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
-    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
+
 
     private val _pendingRequests = MutableStateFlow<List<GuardianRequest>>(emptyList())
     val pendingRequests: StateFlow<List<GuardianRequest>> = _pendingRequests.asStateFlow()
 
     private val _sosWalks = MutableStateFlow<List<SosWalk>>(emptyList())
+
+    private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
+    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
 
     private val _guarded = MutableStateFlow<List<Guarded>>(emptyList())
 

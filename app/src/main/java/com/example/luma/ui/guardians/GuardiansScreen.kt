@@ -17,15 +17,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,53 +110,74 @@ fun GuardiansContent(
     onRemoveContact: (String) -> Unit = {},
     onViewSos: (String) -> Unit = {},
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            LumaTextButton(
-                text = "Guardians",
-                onClick = onGuardiansTabClick,
-                modifier = Modifier.weight(1f)
-            )
-            LumaTextButton(
-                text = "Guarded",
-                onClick = onGuardedTabClick,
-                modifier = Modifier.weight(1f)
-            )
+    Scaffold(
+        floatingActionButton = {
+            when (selectedTab){
+                GuardiansTab.Guardians -> {
+                    GuardianFloatingActionButton(onAddGuardiansClick)
+                }
+                GuardiansTab.Guarded -> {
+                    GuardedFloatingActionButton(onViewPendingRequestClick)
+                }
+            }
         }
-
-        when (selectedTab){
-            GuardiansTab.Guardians -> {
-                GuardiansList(
-                    guardians,
-                    onRemoveContact,
-                    onAddGuardiansClick
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LumaTextButton(
+                    text = "Guardians",
+                    onClick = onGuardiansTabClick,
+                    modifier = Modifier.weight(1f)
+                )
+                LumaTextButton(
+                    text = "Guarded",
+                    onClick = onGuardedTabClick,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            GuardiansTab.Guarded -> {
-                GuardedList(
-                    guardeds,
-                    onRemoveContact,
-                    onViewPendingRequestClick,
-                    onViewSos
-                )
+
+            when (selectedTab){
+                GuardiansTab.Guardians -> {
+                    GuardiansList(
+                        guardians,
+                        onRemoveContact
+                    )
+                }
+                GuardiansTab.Guarded -> {
+                    GuardedList(
+                        guardeds,
+                        onRemoveContact,
+                        onViewSos
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
+fun GuardianFloatingActionButton(
+    onAddGuardiansClick: () -> Unit
+){
+    FloatingActionButton(onClick ={
+        onAddGuardiansClick()
+    }) {
+        Icon(Icons.Default.Add, contentDescription = "Add Guardian")
+    }
+}
+
+@Composable
 fun GuardiansList(
     guardians: List<Guardian>,
-    onRemoveContact: (String) -> Unit,
-    onAddGuardiansClick: () -> Unit
+    onRemoveContact: (String) -> Unit
 ){
     Column(modifier = Modifier.fillMaxSize()){
         LazyColumn(
@@ -167,13 +192,7 @@ fun GuardiansList(
                 )
             }
         }
-
-        LumaTextButton(
-            text = "Add Guardians",
-            onClick = onAddGuardiansClick
-        )
     }
-
 }
 
 @Composable
@@ -212,10 +231,20 @@ fun GuardianItem(
 }
 
 @Composable
+fun GuardedFloatingActionButton(
+    onViewPendingRequestClick: () -> Unit,
+){
+    FloatingActionButton(onClick ={
+        onViewPendingRequestClick()
+    }) {
+        Icon(Icons.Default.Notifications, contentDescription = "View pending request")
+    }
+}
+
+@Composable
 fun GuardedList(
     guardeds: List<GuardedUiItemState>,
     onRemoveContact: (String) -> Unit,
-    onViewPendingRequestClick: () -> Unit,
     onViewSos: (String) -> Unit
 ){
     Column(modifier = Modifier.fillMaxSize()){
@@ -231,13 +260,7 @@ fun GuardedList(
                 )
             }
         }
-
-        LumaTextButton(
-            text = "View Pending Request",
-            onClick = onViewPendingRequestClick
-        )
     }
-
 }
 
 @Composable
