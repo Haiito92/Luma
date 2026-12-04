@@ -2,6 +2,7 @@ package com.example.luma.ui.guardians
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.luma.data.local.guardian.AddGuardianResult
 import com.example.luma.data.local.guardian.Guarded
 import com.example.luma.data.local.guardian.GuardedResult
 import com.example.luma.data.local.guardian.Guardian
@@ -9,6 +10,7 @@ import com.example.luma.data.local.guardian.GuardianRequest
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.data.local.guardian.PendingRequestsResult
+import com.example.luma.data.local.guardian.sortWithFavoritesFirst
 import com.example.luma.data.local.walk.SosWalk
 import com.example.luma.data.local.walk.SosWalksUpdateResult
 import com.example.luma.data.local.walk.WalkRepository
@@ -26,50 +28,54 @@ enum class GuardiansTab {
     Guarded
 }
 
-sealed interface GuardiansUiState {
-    data class ViewingContacts(
-        val selectedTab: GuardiansTab = GuardiansTab.Guardians
-    ) : GuardiansUiState
-
-    object AddingGuardian : GuardiansUiState
-
-    object ViewingPendingRequests : GuardiansUiState
-}
+data class GuardiansUiState(
+    val selectedTab: GuardiansTab = GuardiansTab.Guardians,
+    val isAddGuardianDialogOpen: Boolean = false,
+    val isAddingGuardian: Boolean = false,
+    val addGuardianError: String? = null,
+    val isPendingRequestsDialogOpen: Boolean = false
+)
 
 class GuardiansViewModel(
     private val guardiansRepository: GuardiansRepository,
     private val walkRepository: WalkRepository
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow<GuardiansUiState>(GuardiansUiState.ViewingContacts())
+    private val _state = MutableStateFlow(GuardiansUiState())
     val state: StateFlow<GuardiansUiState> = _state.asStateFlow()
-
-
 
     private val _pendingRequests = MutableStateFlow<List<GuardianRequest>>(emptyList())
     val pendingRequests: StateFlow<List<GuardianRequest>> = _pendingRequests.asStateFlow()
 
     private val _sosWalks = MutableStateFlow<List<SosWalk>>(emptyList())
-
     private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
-    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
-
     private val _guarded = MutableStateFlow<List<Guarded>>(emptyList())
 
-    val guarded: StateFlow<List<GuardedUiItemState>> =
-        combine(_guarded, _sosWalks) { guardedPeople, sosWalks ->
-            guardedPeople.map { person ->
-                val sosWalk = sosWalks.firstOrNull(){
-                    it.walkerId == person.walkerId
-                }
+    val guardians: StateFlow<List<Guardian>> =
+        combine(_guardians, guardiansRepository.favoriteEntries) { list, favs ->
+            val mapped = list.map { guardian ->
+                guardian.copy(isFavorite = guardiansRepository.isFavorite(guardian.linkId, favs))
+            }
+            sortWithFavoritesFirst(mapped, { it.isFavorite }, { it.fullName })
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
+    val guarded: StateFlow<List<GuardedUiItemState>> =
+        combine(_guarded, _sosWalks, guardiansRepository.favoriteEntries) { guardedPeople, sosWalks, favs ->
+            val mapped = guardedPeople.map { person ->
+                val sosWalk = sosWalks.firstOrNull { it.walkerId == person.walkerId }
                 GuardedUiItemState(
                     walkerId = person.walkerId,
                     fullName = person.fullName,
                     linkId = person.linkId,
-                    sosWalkId = sosWalk?.walkId
+                    sosWalkId = sosWalk?.walkId,
+                    isFavorite = guardiansRepository.isFavorite(person.linkId, favs)
                 )
             }
+            sortWithFavoritesFirst(mapped, { it.isFavorite }, { it.fullName })
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
@@ -79,7 +85,7 @@ class GuardiansViewModel(
     init {
         viewModelScope.launch {
             guardiansRepository.guardiansUpdates().collect { result ->
-                if (result is GuardiansResult.Success){
+                if (result is GuardiansResult.Success) {
                     _guardians.value = result.guardians
                 }
             }
@@ -87,7 +93,7 @@ class GuardiansViewModel(
 
         viewModelScope.launch {
             guardiansRepository.guardedUpdates().collect { result ->
-                if (result is GuardedResult.Success){
+                if (result is GuardedResult.Success) {
                     _guarded.value = result.guarded
                 }
             }
@@ -95,7 +101,7 @@ class GuardiansViewModel(
 
         viewModelScope.launch {
             guardiansRepository.pendingRequestsUpdates().collect { result ->
-                if (result is PendingRequestsResult.Success){
+                if (result is PendingRequestsResult.Success) {
                     _pendingRequests.value = result.requests
                 }
             }
@@ -103,7 +109,7 @@ class GuardiansViewModel(
 
         viewModelScope.launch {
             walkRepository.sosWalksUpdates().collect { result ->
-                if (result is SosWalksUpdateResult.Success){
+                if (result is SosWalksUpdateResult.Success) {
                     _sosWalks.value = result.sosWalks
                 }
             }
@@ -111,18 +117,79 @@ class GuardiansViewModel(
     }
 
     fun onTabSelected(tab: GuardiansTab) {
-        _state.update { GuardiansUiState.ViewingContacts(selectedTab = tab) }
+        _state.update { it.copy(selectedTab = tab) }
     }
 
     fun onOpenAddGuardian() {
-        _state.update { GuardiansUiState.AddingGuardian }
+        _state.update {
+            it.copy(
+                isAddGuardianDialogOpen = true,
+                isAddingGuardian = false,
+                addGuardianError = null
+            )
+        }
+    }
+
+    fun onDismissAddGuardian() {
+        _state.update {
+            it.copy(
+                isAddGuardianDialogOpen = false,
+                isAddingGuardian = false,
+                addGuardianError = null
+            )
+        }
     }
 
     fun onAddGuardian(guardianEmail: String) {
-        viewModelScope.launch {
-            guardiansRepository.addGuardianRequest(guardianEmail)
-            _state.update { GuardiansUiState.ViewingContacts(selectedTab = GuardiansTab.Guardians) }
+        if (guardianEmail.isBlank()) {
+            _state.update { it.copy(addGuardianError = "Please enter an email address.") }
+            return
         }
+
+        _state.update { it.copy(isAddingGuardian = true, addGuardianError = null) }
+
+        viewModelScope.launch {
+            val result = guardiansRepository.addGuardianRequest(guardianEmail)
+            val error = when (result) {
+                AddGuardianResult.Sent -> null
+                AddGuardianResult.UserNotFound -> "No user found with this email."
+                AddGuardianResult.CannotAddSelf -> "You cannot add yourself as a guardian."
+                AddGuardianResult.AlreadyAdded -> "This guardian has already been added."
+                AddGuardianResult.NoConnection -> "No internet connection."
+                AddGuardianResult.NotSignedIn -> "You must be signed in."
+                AddGuardianResult.Failed -> "Failed to send request. Please try again."
+            }
+
+            if (error == null) {
+                _state.update {
+                    it.copy(
+                        selectedTab = GuardiansTab.Guardians,
+                        isAddGuardianDialogOpen = false,
+                        isAddingGuardian = false,
+                        addGuardianError = null
+                    )
+                }
+            } else {
+                _state.update {
+                    it.copy(
+                        isAddingGuardian = false,
+                        addGuardianError = error
+                    )
+                }
+            }
+        }
+    }
+
+    fun onOpenPendingRequests() {
+        _state.update { it.copy(isPendingRequestsDialogOpen = true) }
+    }
+
+    fun onDismissPendingRequests() {
+        _state.update { it.copy(isPendingRequestsDialogOpen = false) }
+    }
+
+    fun onToggleFavorite(linkId: String) {
+        guardiansRepository.toggleFavorite(linkId)
     }
 
     fun onRemoveGuardian(linkId: String) {
@@ -131,21 +198,13 @@ class GuardiansViewModel(
         }
     }
 
-    fun onBackToContacts() {
-        _state.update { GuardiansUiState.ViewingContacts(selectedTab = GuardiansTab.Guardians) }
-    }
-
-    fun onOpenViewPendingRequests() {
-        _state.update { GuardiansUiState.ViewingPendingRequests }
-    }
-
-    fun onAcceptGuardianRequest(linkId: String){
+    fun onAcceptGuardianRequest(linkId: String) {
         viewModelScope.launch {
             guardiansRepository.acceptGuardianRequest(linkId)
         }
     }
 
-    fun onDeclineGuardianRequest(linkId: String){
+    fun onDeclineGuardianRequest(linkId: String) {
         viewModelScope.launch {
             guardiansRepository.declineGuardianRequest(linkId)
         }

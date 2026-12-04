@@ -1,5 +1,6 @@
 package com.example.luma.data.local.guardian
 
+import android.content.Context
 import android.util.Log
 import com.example.luma.data.local.auth.AuthRepository
 import com.google.firebase.FirebaseNetworkException
@@ -15,6 +16,14 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.tasks.await
 
+internal fun <T> sortWithFavoritesFirst(
+    items: List<T>,
+    isFavorite: (T) -> Boolean,
+    name: (T) -> String
+): List<T> = items.sortedWith(
+    compareByDescending(isFavorite).thenBy { name(it).lowercase() }
+)
+
 data class FollowedPerson(
     val id: String,
     val name: String,
@@ -22,13 +31,39 @@ data class FollowedPerson(
     val isSosActive: Boolean = false
 )
 
-class GuardiansRepository(val db: FirebaseFirestore, val authRepository: AuthRepository) {
+class GuardiansRepository(
+    val db: FirebaseFirestore,
+    val authRepository: AuthRepository,
+    context: Context
+) {
 
     private val users by lazy { db.collection("user") }
     private val links by lazy { db.collection("links") }
+    private val prefs = context.getSharedPreferences(FAVORITES_PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _favoriteEntries = MutableStateFlow(
+        prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
+    )
+    val favoriteEntries: StateFlow<Set<String>> = _favoriteEntries.asStateFlow()
 
     private val _selectedPerson = MutableStateFlow<FollowedPerson?>(null)
     val selectedPerson: StateFlow<FollowedPerson?> = _selectedPerson.asStateFlow()
+
+    private fun favoriteKey(linkId: String): String =
+        "${authRepository.currentUser.value?.documentId.orEmpty()}:$linkId"
+
+    fun isFavorite(linkId: String, entries: Set<String> = favoriteEntries.value): Boolean =
+        favoriteKey(linkId) in entries
+
+    fun toggleFavorite(linkId: String) {
+        val key = favoriteKey(linkId)
+        val updated = _favoriteEntries.value.toMutableSet().apply {
+            if (!add(key)) remove(key)
+        }.toSet()
+        // SharedPreferences requires a fresh copy rather than the live mutable set instance.
+        prefs.edit().putStringSet(KEY_FAVORITES, HashSet(updated)).apply()
+        _favoriteEntries.value = updated
+    }
 
     suspend fun addGuardianRequest(guardianEmail: String) : AddGuardianResult {
         val me = authRepository.currentUser.value ?: return AddGuardianResult.NotSignedIn
@@ -226,5 +261,10 @@ class GuardiansRepository(val db: FirebaseFirestore, val authRepository: AuthRep
 
     fun findFollowedPersonByName(name: String): FollowedPerson? {
         return null
+    }
+
+    private companion object {
+        const val FAVORITES_PREFS_NAME = "luma_guardian_favorites"
+        const val KEY_FAVORITES = "favorites"
     }
 }

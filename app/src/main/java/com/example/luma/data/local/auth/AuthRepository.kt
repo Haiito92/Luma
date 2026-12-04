@@ -1,11 +1,28 @@
 package com.example.luma.data.local.auth
 
+import android.app.Activity
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.GeoPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+enum class OAuthProviderType(
+    val providerId: String,
+    val displayName: String,
+    val scopes: List<String>
+) {
+    Google("google.com", "Google", listOf("email", "profile"))
+}
+
+internal fun splitDisplayName(displayName: String?): Pair<String, String> {
+    val trimmed = displayName?.trim().orEmpty()
+    if (trimmed.isEmpty()) return "" to ""
+    val parts = trimmed.split(Regex("\\s+"), limit = 2)
+    return parts[0] to parts.getOrElse(1) { "" }
+}
 
 class AuthRepository (
     val db: FirebaseFirestore,
@@ -21,15 +38,18 @@ class AuthRepository (
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
+    // Prevents AuthStateListener from racing ahead before signUp/OAuth writes the Firestore profile.
+    @Volatile
+    private var pendingProfileCreation = false
+
     private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
         val firebaseUser = auth.currentUser
 
         if (firebaseUser == null) {
             _currentUser.value = null
             _authState.value = AuthState.Unauthenticated
-        }
-        else{
-            loadUserProfile(firebaseUser.uid)
+        } else {
+            loadUserProfile(firebaseUser)
         }
     }
 
@@ -37,17 +57,23 @@ class AuthRepository (
         auth.addAuthStateListener(authStateListener)
     }
 
-    private fun loadUserProfile(authID: String){
+    private fun loadUserProfile(firebaseUser: FirebaseUser) {
         _authState.value = AuthState.Loading
 
-        usersCollection.document(authID)
+        usersCollection.document(firebaseUser.uid)
             .get()
-            .addOnSuccessListener{ document ->
-
-                val user = document.toLumaUser(document.id)
-
-                _currentUser.value = user
-                _authState.value = AuthState.Authenticated(user)
+            .addOnSuccessListener { document ->
+                if (document.exists()) {
+                    val user = document.toLumaUser(document.id)
+                    _currentUser.value = user
+                    _authState.value = AuthState.Authenticated(user)
+                } else if (!pendingProfileCreation) {
+                    createOrLoadOAuthProfile(
+                        firebaseUser = firebaseUser,
+                        fallbackEmail = firebaseUser.email.orEmpty(),
+                        onResult = {}
+                    )
+                }
             }
             .addOnFailureListener {
                 _authState.value = AuthState.Unauthenticated
@@ -101,13 +127,15 @@ class AuthRepository (
         password: String,
         onResult: (Result<LumaUser>) -> Unit
     ) {
+        pendingProfileCreation = true
         auth.createUserWithEmailAndPassword(
             email.trim(),
             password
         ).addOnSuccessListener { result ->
             val firebaseUser = result.user
 
-            if (firebaseUser == null){
+            if (firebaseUser == null) {
+                pendingProfileCreation = false
                 onResult(Result.failure(Exception("Account creation failed.")))
                 return@addOnSuccessListener
             }
@@ -117,7 +145,7 @@ class AuthRepository (
                 id = 0L,
                 name = name.trim(),
                 lastName = lastName.trim(),
-                email = email.trim()
+                email = email.trim().lowercase()
             )
 
             val profile = hashMapOf(
@@ -130,17 +158,103 @@ class AuthRepository (
             usersCollection.document(firebaseUser.uid)
                 .set(profile)
                 .addOnSuccessListener {
+                    pendingProfileCreation = false
                     _currentUser.value = user
                     _authState.value = AuthState.Authenticated(user)
                     onResult(Result.success(user))
                 }
                 .addOnFailureListener { exception ->
+                    pendingProfileCreation = false
                     onResult(Result.failure(exception))
                 }
 
         }.addOnFailureListener { exception ->
+            pendingProfileCreation = false
             onResult(Result.failure(exception))
         }
+    }
+
+    fun loginWithOAuth(
+        activity: Activity,
+        providerType: OAuthProviderType,
+        onResult: (Result<LumaUser>) -> Unit
+    ) {
+        val provider = OAuthProvider.newBuilder(providerType.providerId).apply {
+            setScopes(providerType.scopes)
+            addCustomParameters(mapOf("prompt" to "select_account"))
+        }.build()
+
+        pendingProfileCreation = true
+        val task = auth.pendingAuthResult ?: auth.startActivityForSignInWithProvider(activity, provider)
+
+        task.addOnSuccessListener { authResult ->
+            val firebaseUser = authResult.user
+            if (firebaseUser == null) {
+                pendingProfileCreation = false
+                onResult(Result.failure(Exception("Authentication failed.")))
+                return@addOnSuccessListener
+            }
+
+            val profileEmail = authResult.additionalUserInfo?.profile?.get("email") as? String
+            val fallbackEmail = (firebaseUser.email ?: profileEmail)?.trim()?.lowercase().orEmpty()
+            createOrLoadOAuthProfile(firebaseUser, fallbackEmail, onResult)
+        }.addOnFailureListener { exception ->
+            pendingProfileCreation = false
+            onResult(Result.failure(exception))
+        }
+    }
+
+    private fun createOrLoadOAuthProfile(
+        firebaseUser: FirebaseUser,
+        fallbackEmail: String,
+        onResult: (Result<LumaUser>) -> Unit
+    ) {
+        usersCollection.document(firebaseUser.uid)
+            .get()
+            .addOnSuccessListener { document ->
+                if (document.exists()) {
+                    pendingProfileCreation = false
+                    val user = document.toLumaUser(firebaseUser.uid)
+                    _currentUser.value = user
+                    _authState.value = AuthState.Authenticated(user)
+                    onResult(Result.success(user))
+                    return@addOnSuccessListener
+                }
+
+                val (firstName, lastName) = splitDisplayName(firebaseUser.displayName)
+                val user = LumaUser(
+                    documentId = firebaseUser.uid,
+                    id = 0L,
+                    name = firstName,
+                    lastName = lastName,
+                    email = fallbackEmail.trim().lowercase()
+                )
+                val profile = hashMapOf(
+                    "id" to user.id,
+                    "name" to user.name,
+                    "last name" to user.lastName,
+                    "email" to user.email
+                )
+
+                usersCollection.document(firebaseUser.uid)
+                    .set(profile)
+                    .addOnSuccessListener {
+                        pendingProfileCreation = false
+                        _currentUser.value = user
+                        _authState.value = AuthState.Authenticated(user)
+                        onResult(Result.success(user))
+                    }
+                    .addOnFailureListener { exception ->
+                        pendingProfileCreation = false
+                        _authState.value = AuthState.Unauthenticated
+                        onResult(Result.failure(exception))
+                    }
+            }
+            .addOnFailureListener { exception ->
+                pendingProfileCreation = false
+                _authState.value = AuthState.Unauthenticated
+                onResult(Result.failure(exception))
+            }
     }
 
     fun logout() {
