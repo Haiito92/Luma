@@ -127,6 +127,8 @@ fun MapScreen(mapViewModel: MapViewModel){
         mapViewModel::onQueryChange,
         mapViewModel::onMatchSelected,
         mapViewModel::onDestinationConfirmed,
+        mapViewModel::onRequestConfirmation,
+        mapViewModel::onDismissConfirmation,
         mapViewModel::onSosSent,
         mapViewModel::onWalkCanceled,
         mapViewModel::onWalkFinished)
@@ -139,6 +141,8 @@ fun MapContent(
     onQueryChange: (String) -> Unit,
     onMatchSelected: (Place) -> Unit,
     onDestinationConfirmed: () -> Unit,
+    onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
+    onDismissConfirmation: () -> Unit,
     onSosSent: () -> Unit,
     onWalkCanceled: () -> Unit,
     onWalkFinished: () -> Unit
@@ -224,6 +228,9 @@ fun MapContent(
             }
             is MapUiState.WalkInProgress -> {
                 CurrentWalk(
+                    state,
+                    onRequestConfirmation,
+                    onDismissConfirmation,
                     onSosSent,
                     onWalkCanceled,
                     onWalkFinished
@@ -293,13 +300,13 @@ fun GuardiansSelection(){
 
 @Composable
 fun CurrentWalk(
+    state: MapUiState.WalkInProgress,
+    onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
+    onDismissConfirmation: () -> Unit,
     onSosSent: () -> Unit,
     onWalkCanceled: () -> Unit,
     onWalkFinished: () -> Unit
 ){
-
-    var showCancelAlertDialog by rememberSaveable { mutableStateOf(false) }
-    var showFinishAlertDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = Modifier
         .fillMaxWidth()
@@ -318,11 +325,11 @@ fun CurrentWalk(
                 .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilledTonalButton({ showCancelAlertDialog = true }, modifier = Modifier
+                FilledTonalButton({ onRequestConfirmation(WalkConfirmationDialogType.Cancel) }, modifier = Modifier
                     .weight(1.0f)) {
                     Text("Cancel")
                 }
-                FilledTonalButton({ showFinishAlertDialog = true }, modifier = Modifier
+                FilledTonalButton({ onRequestConfirmation(WalkConfirmationDialogType.Finish) }, modifier = Modifier
                     .weight(1.0f)) {
                     Text("Finish")
                 }
@@ -344,23 +351,23 @@ fun CurrentWalk(
 
     }
 
-    if(showCancelAlertDialog){
+    if(state.walkConfirmationDialogType == WalkConfirmationDialogType.Cancel){
         CurrentWalkAlertDialog(
             title = "Do you want to cancel ?",
-            onDismiss = { showCancelAlertDialog = false },
+            onDismiss = { onDismissConfirmation() },
             onConfirm = {
-                showCancelAlertDialog = false
+                onDismissConfirmation()
                 onWalkCanceled()
             }
         )
     }
 
-    if(showFinishAlertDialog){
+    if(state.walkConfirmationDialogType == WalkConfirmationDialogType.Finish){
         CurrentWalkAlertDialog(
             title = "Did you arrive at destination ?",
-            onDismiss = { showFinishAlertDialog = false },
+            onDismiss = { onDismissConfirmation() },
             onConfirm = {
-                showFinishAlertDialog = false
+                onDismissConfirmation()
                 onWalkFinished()
             }
         )
@@ -400,6 +407,8 @@ fun MapScreenPreview(){
                 MapUiState.SelectingDestination("", listOf(Place("Home", LatLng(0.0, 0.0)), Place("Gym",
                     LatLng(0.0 ,0.0)))),
                 UserLocation(LatLng(0.0,0.0), 0.0f),
+                {},
+                {},
                 {},
                 {},
                 {},

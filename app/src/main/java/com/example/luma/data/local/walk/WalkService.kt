@@ -70,18 +70,37 @@ class WalkService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun buildNotification(): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun buildNotification(): Notification {
+
+        val cancelWalkIntent = Intent(this, MainActivity::class.java).apply {
+            action = WALK_ACTION_CANCEL_WALK
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val cancelWalkPendingIntent = PendingIntent.getActivity(
+            this, 1, cancelWalkIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val finishWalkIntent = Intent(this, MainActivity::class.java).apply {
+            action = WALK_ACTION_FINISH_WALK
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val finishWalkPendingIntent = PendingIntent.getActivity(
+            this, 2, finishWalkIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Walk in progress")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setOngoing(true)
             .setContentIntent(openAppIntent())
             .setDeleteIntent(servicePendingIntent(WALK_ACTION_DISMISS_NOTIFICATION,4))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(0, "Cancel", servicePendingIntent(WALK_ACTION_CANCEL_WALK, 1))
-            .addAction(0, "Finish", servicePendingIntent(WALK_ACTION_FINISH_WALK, 2))
+            .addAction(0, "Cancel", cancelWalkPendingIntent)
+            .addAction(0, "Finish", finishWalkPendingIntent)
             .addAction(0, "SOS", servicePendingIntent(WALK_ACTION_SOS, 3))
             .build()
+    }
+
 
     private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent {
         val intent = Intent(this, WalkService::class.java).setAction(action)

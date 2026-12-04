@@ -10,6 +10,7 @@ import com.example.luma.data.local.SearchResult
 import com.example.luma.data.local.walk.StartWalkResult
 import com.example.luma.data.local.UserLocation
 import com.example.luma.data.local.walk.SosResult
+import com.example.luma.data.local.walk.Walk
 import com.example.luma.data.local.walk.WalkRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,11 +34,16 @@ class MapViewModel(
     val userLocation: StateFlow<UserLocation?> = _userLocation.asStateFlow()
 
     private val _selectionState = MutableStateFlow<MapUiState>(MapUiState.SelectingDestination("", listOf()))
+
+    private val _walkConfirmation = MutableStateFlow<WalkConfirmationDialogType>(
+        WalkConfirmationDialogType.None)
+
     val state: StateFlow<MapUiState> = combine(
         _selectionState,
-        walkRepository.activeWalk
-    ) { selection, walk ->
-        if (walk != null) MapUiState.WalkInProgress(walk) else selection
+        walkRepository.activeWalk,
+        _walkConfirmation
+    ) { selection, walk, walkConfirmation ->
+        if (walk != null) MapUiState.WalkInProgress(walk, walkConfirmation) else selection
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -173,5 +179,13 @@ class MapViewModel(
                 SosResult.Failed -> { /* TODO */ }
             }
         }
+    }
+
+    fun onRequestConfirmation(walkConfirmationDialogType: WalkConfirmationDialogType){
+        _walkConfirmation.value = walkConfirmationDialogType
+    }
+
+    fun onDismissConfirmation(){
+        _walkConfirmation.value = WalkConfirmationDialogType.None
     }
 }

@@ -30,8 +30,15 @@ sealed interface MapUiState{
     ) : MapUiState
 
     data class WalkInProgress(
-        val walk: Walk
+        val walk: Walk,
+        val walkConfirmationDialogType: WalkConfirmationDialogType = WalkConfirmationDialogType.None
     ) : MapUiState
+}
+
+enum class WalkConfirmationDialogType{
+    None,
+    Cancel,
+    Finish
 }
 
 fun MapUiState.routeOrNull(): Route? {
