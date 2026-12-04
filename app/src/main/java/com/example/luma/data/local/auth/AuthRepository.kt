@@ -38,7 +38,6 @@ class AuthRepository (
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
-    // Prevents AuthStateListener from racing ahead before signUp/OAuth writes the Firestore profile.
     @Volatile
     private var pendingProfileCreation = false
 

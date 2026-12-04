@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -111,10 +113,26 @@ fun GuardiansContent(
     var revealedDeleteLinkId by remember(state.selectedTab) { mutableStateOf<String?>(null) }
     var pendingDeleteLinkId by remember { mutableStateOf<String?>(null) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        floatingActionButton = {
+            when (state.selectedTab) {
+                GuardiansTab.Guardians -> {
+                    GuardianFloatingActionButton(onOpenAddGuardian)
+                }
+                GuardiansTab.Guarded -> {
+                    GuardedFloatingActionButton(
+                        pendingCount = pendingRequests.size,
+                        onViewPendingRequestClick = onOpenPendingRequests
+                    )
+                }
+            }
+        }
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -158,24 +176,6 @@ fun GuardiansContent(
                         onToggleFavorite = onToggleFavorite,
                         onRequestDelete = { linkId -> pendingDeleteLinkId = linkId },
                         onViewSos = onViewSos
-                    )
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        ) {
-            when (state.selectedTab) {
-                GuardiansTab.Guardians -> {
-                    GuardianFloatingActionButton(onOpenAddGuardian)
-                }
-                GuardiansTab.Guarded -> {
-                    GuardedFloatingActionButton(
-                        pendingCount = pendingRequests.size,
-                        onViewPendingRequestClick = onOpenPendingRequests
                     )
                 }
             }

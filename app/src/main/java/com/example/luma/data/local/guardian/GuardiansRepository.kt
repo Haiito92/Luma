@@ -60,7 +60,6 @@ class GuardiansRepository(
         val updated = _favoriteEntries.value.toMutableSet().apply {
             if (!add(key)) remove(key)
         }.toSet()
-        // SharedPreferences requires a fresh copy rather than the live mutable set instance.
         prefs.edit().putStringSet(KEY_FAVORITES, HashSet(updated)).apply()
         _favoriteEntries.value = updated
     }
