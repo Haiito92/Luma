@@ -100,6 +100,8 @@ class WalkRepository(
                         "name" to destination.name,
                         "location" to GeoPoint(destination.latLng.latitude, destination.latLng.longitude)
                     ),
+                    "distance" to route.distanceMeters,
+                    "duration" to route.durationSeconds,
                     "startedAt" to FieldValue.serverTimestamp(),
                     "heartBeatAt" to FieldValue.serverTimestamp(),
                     "route" to mapOf(

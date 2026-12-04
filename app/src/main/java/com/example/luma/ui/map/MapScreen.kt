@@ -1,10 +1,8 @@
 package com.example.luma.ui.map
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.icu.text.CaseMap
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,11 +31,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.luma.data.local.LatLng
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.Route
@@ -65,8 +64,13 @@ import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.compose.util.DpPadding
-import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
+import java.time.LocalTime
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import com.example.luma.data.local.guardian.Guardian
+
 
 @Composable
 fun MapScreen(mapViewModel: MapViewModel){
@@ -209,6 +213,7 @@ fun MapContent(
         }
     }
 
+    var showSelectGuardiansDialog by rememberSaveable { mutableStateOf(false) }
 
     MaplibreMap(state = mapLibreState,  modifier = Modifier
         .fillMaxWidth()
@@ -221,10 +226,7 @@ fun MapContent(
                     mapLibreState,
                     onQueryChange,
                     onMatchSelected,
-                    onDestinationConfirmed)
-            }
-            is MapUiState.SelectingGuardians -> {
-                GuardiansSelection()
+                    { showSelectGuardiansDialog = true})
             }
             is MapUiState.WalkInProgress -> {
                 CurrentWalk(
@@ -237,6 +239,19 @@ fun MapContent(
                 )
             }
         }
+    }
+
+    if (showSelectGuardiansDialog){
+        SelectGuardiansDialog(
+            guardians = emptyList(),
+            onDismiss = {
+                showSelectGuardiansDialog = false
+            },
+            onConfirm = {
+                showSelectGuardiansDialog = false
+                onDestinationConfirmed()
+            }
+        )
     }
 }
 
@@ -280,22 +295,76 @@ fun DestinationSelection(
                     contentAlignment = Alignment.BottomEnd,
                 )
             }
+            val readyRoute = state.readyRoute
+            if (readyRoute != null){
+                Card(modifier = Modifier
+                ) {
 
-            Button(
-                { onDestinationConfirmed() },
-                enabled = state.canConfirm
-            ){
-                Text("Confirm")
+                    Column(modifier = Modifier
+                        .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+
+                        val inKm = readyRoute.distanceMeters >= 1000
+                        val distanceString =
+                            if (inKm) "${String.format(LocalLocale.current.platformLocale,"%.1f", readyRoute.distanceMeters / 1000)} km"
+                            else "${readyRoute.distanceMeters} m"
+
+                        Text(
+                            text = "Distance: $distanceString",
+                            fontWeight = FontWeight.Black
+                        )
+
+                        val arrivalTime = LocalTime.now().plusSeconds(readyRoute.durationSeconds.toLong())
+                        Text(
+                            text = "Arriving at: ${arrivalTime.hour}:${arrivalTime.minute}",
+                            fontWeight = FontWeight.Black
+                        )
+
+                        Button(
+                            { onDestinationConfirmed() },
+                            enabled = state.canConfirm
+                        ){
+                            Text("Confirm")
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-fun GuardiansSelection(){
-    Button({ }){
-        Text("Test")
-    }
+fun SelectGuardiansDialog(
+    guardians: List<Guardian>,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+){
+    AlertDialog(
+        onDismissRequest = { onDismiss() },
+        confirmButton = {
+            TextButton(onClick = { onConfirm() }) {
+                Text("Start walk!")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onDismiss() }) {
+                Text("Cancel")
+            }
+        },
+        title = {
+            Text(
+                text = "Choose your guardians for this walk",
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+
+        }
+    )
 }
 
 @Composable
