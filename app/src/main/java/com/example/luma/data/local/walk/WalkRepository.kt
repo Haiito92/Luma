@@ -11,7 +11,9 @@ import com.example.luma.data.local.UserLocation
 import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.distanceMeters
 import com.example.luma.data.local.guardian.GuardedResult
+import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
+import com.example.luma.data.local.guardian.GuardiansResult
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -78,14 +82,14 @@ class WalkRepository(
         }
     }
 
-    suspend fun startWalk(destination: Place, route: Route): StartWalkResult {
+    suspend fun startWalk(destination: Place, route: Route, selectedGuardians: List<Guardian>): StartWalkResult {
         val me = authRepository.currentUser.value ?: return StartWalkResult.NotSignedIn
         if (walkActive.value) return StartWalkResult.AlreadyInProgress
         if (route.points.size < 2 ) return StartWalkResult.InvalidRoute
 
         return try{
 
-            val guardiansId = guardiansRepository.getGuardiansIds()
+            val guardiansId = guardiansRepository.getGuardiansIds(selectedGuardians)
             val walkRef = walks.document()
 
             walkRef.set(
@@ -214,36 +218,36 @@ class WalkRepository(
         }
     }
 
-    fun sosWalksUpdates(): Flow<SosWalksUpdateResult> = callbackFlow {
-        val me = authRepository.currentUser.value
-
-        if(me == null) {
-            trySend(SosWalksUpdateResult.NotSignedIn)
-            close()
-            return@callbackFlow
-        }
-
-        val registration = walks
-            .whereArrayContains("guardiansIds", me.documentId)
-            .whereEqualTo("sosActive", true)
-            .addSnapshotListener { snapshot, exception ->
-                if(exception != null || snapshot == null) {
-                    trySend(SosWalksUpdateResult.Failed)
-                    return@addSnapshotListener
-                }
-
-                val sosWalks = snapshot.documents.map { doc ->
-                    SosWalk(
-                        doc.id,
-                        doc.getString("walkerId").orEmpty()
-                    )
-                }
-
-                trySend(SosWalksUpdateResult.Success(sosWalks))
+    fun sosWalksUpdates(): Flow<SosWalksUpdateResult> =
+        authRepository.currentUser.flatMapLatest { me ->
+            if(me == null) {
+                flowOf(SosWalksUpdateResult.NotSignedIn)
             }
+            else {
+                callbackFlow<SosWalksUpdateResult> {
+                    val registration = walks
+                        .whereArrayContains("guardiansIds", me.documentId)
+                        .whereEqualTo("sosActive", true)
+                        .addSnapshotListener { snapshot, exception ->
+                            if (exception != null || snapshot == null) {
+                                trySend(SosWalksUpdateResult.Failed)
+                                return@addSnapshotListener
+                            }
 
-        awaitClose { registration.remove() }
-    }
+                            val sosWalks = snapshot.documents.map { doc ->
+                                SosWalk(
+                                    doc.id,
+                                    doc.getString("walkerId").orEmpty()
+                                )
+                            }
+
+                            trySend(SosWalksUpdateResult.Success(sosWalks))
+                        }
+
+                    awaitClose { registration.remove() }
+                }
+            }
+        }
 
     fun observeWalk(walkId: String): Flow<ObserveWalkResult> = callbackFlow {
 

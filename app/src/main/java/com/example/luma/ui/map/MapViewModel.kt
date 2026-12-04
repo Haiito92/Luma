@@ -1,5 +1,6 @@
 package com.example.luma.ui.map
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.luma.data.local.LocationRepository
@@ -9,6 +10,10 @@ import com.example.luma.data.local.RouteResult
 import com.example.luma.data.local.SearchResult
 import com.example.luma.data.local.walk.StartWalkResult
 import com.example.luma.data.local.UserLocation
+import com.example.luma.data.local.auth.AuthRepository
+import com.example.luma.data.local.guardian.Guardian
+import com.example.luma.data.local.guardian.GuardiansRepository
+import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.data.local.walk.SosResult
 import com.example.luma.data.local.walk.Walk
 import com.example.luma.data.local.walk.WalkRepository
@@ -27,7 +32,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class MapViewModel(
     private val mapRepository: MapRepository,
     private val locationRepository: LocationRepository,
-    private val walkRepository: WalkRepository
+    private val walkRepository: WalkRepository,
+    private val guardiansRepository: GuardiansRepository
 ) : ViewModel() {
 
     private val _userLocation = MutableStateFlow<UserLocation?>(null)
@@ -37,6 +43,9 @@ class MapViewModel(
 
     private val _walkConfirmation = MutableStateFlow<WalkConfirmationDialogType>(
         WalkConfirmationDialogType.None)
+
+    private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
+    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
 
     val state: StateFlow<MapUiState> = combine(
         _selectionState,
@@ -57,6 +66,24 @@ class MapViewModel(
     private var searchJob: Job? = null
 
     private var routeJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            guardiansRepository.guardiansUpdates().collect { result ->
+                when(result){
+                    is GuardiansResult.Success -> {
+                        _guardians.value = result.guardians
+                    }
+                    is GuardiansResult.Failed -> {
+                        Log.d("MapViewModel", "Failed to find guardians.")
+                    }
+                    is GuardiansResult.NotSignIn -> {
+                        Log.d("MapViewModel", "Not signed in, can't find guardians.")
+                    }
+                }
+            }
+        }
+    }
 
     fun onLocationPermissionResult(granted: Boolean) {
         if (granted && locationJob == null) {
@@ -142,13 +169,13 @@ class MapViewModel(
         }
     }
 
-    fun onDestinationConfirmed() {
+    fun onDestinationConfirmed(selectedGuardians: List<Guardian>) {
         val currentState = _selectionState.value as? MapUiState.SelectingDestination ?: return;
         val destination = currentState.selectedDestination ?: return
         val readyRoute = currentState.readyRoute ?: return
 
         viewModelScope.launch {
-            when (val result = walkRepository.startWalk(destination, readyRoute)) {
+            when (val result = walkRepository.startWalk(destination, readyRoute, selectedGuardians)) {
                 is StartWalkResult.Started -> { /* TODO Handle this case */ }
                 is StartWalkResult.AlreadyInProgress -> { /* TODO Handle this case */ }
                 is StartWalkResult.InvalidRoute -> { /* TODO Handle this case */ }

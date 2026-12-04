@@ -14,11 +14,19 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +75,6 @@ import org.maplibre.compose.util.DpPadding
 import org.maplibre.spatialk.geojson.Position
 import java.time.LocalTime
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import com.example.luma.data.local.guardian.Guardian
 
@@ -77,6 +84,7 @@ fun MapScreen(mapViewModel: MapViewModel){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
+    val guardians by mapViewModel.guardians.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
 
@@ -128,6 +136,7 @@ fun MapScreen(mapViewModel: MapViewModel){
     MapContent(
         state,
         userLocation,
+        guardians,
         mapViewModel::onQueryChange,
         mapViewModel::onMatchSelected,
         mapViewModel::onDestinationConfirmed,
@@ -142,9 +151,10 @@ fun MapScreen(mapViewModel: MapViewModel){
 fun MapContent(
     state: MapUiState,
     userLocation: UserLocation?,
+    guardians: List<Guardian>,
     onQueryChange: (String) -> Unit,
     onMatchSelected: (Place) -> Unit,
-    onDestinationConfirmed: () -> Unit,
+    onDestinationConfirmed: (List<Guardian>) -> Unit,
     onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
     onDismissConfirmation: () -> Unit,
     onSosSent: () -> Unit,
@@ -243,13 +253,13 @@ fun MapContent(
 
     if (showSelectGuardiansDialog){
         SelectGuardiansDialog(
-            guardians = emptyList(),
+            guardians = guardians,
             onDismiss = {
                 showSelectGuardiansDialog = false
             },
-            onConfirm = {
+            onConfirm = { guardians ->
                 showSelectGuardiansDialog = false
-                onDestinationConfirmed()
+                onDestinationConfirmed(guardians)
             }
         )
     }
@@ -339,12 +349,17 @@ fun DestinationSelection(
 fun SelectGuardiansDialog(
     guardians: List<Guardian>,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: (List<Guardian>) -> Unit
 ){
+
+    var selectedGuardians by rememberSaveable { mutableStateOf(emptyList<Guardian>()) }
+
     AlertDialog(
         onDismissRequest = { onDismiss() },
         confirmButton = {
-            TextButton(onClick = { onConfirm() }) {
+            TextButton(
+                onClick = { onConfirm(selectedGuardians) }
+            ) {
                 Text("Start walk!")
             }
         },
@@ -362,7 +377,41 @@ fun SelectGuardiansDialog(
             )
         },
         text = {
+            LazyColumn(modifier = Modifier
+            ) {
+                items(guardians){ guardian ->
 
+                    Card(modifier = Modifier
+                        .padding(16.dp)
+                        .fillMaxWidth()
+                    ) {
+                        Row(modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = guardian.fullName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            IconButton(onClick = {
+                                if (selectedGuardians.contains(guardian)){
+                                    selectedGuardians -= guardian
+                                }else{
+                                    selectedGuardians += guardian
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = if(selectedGuardians.contains(guardian)) Icons.Default.Clear else Icons.Default.Add,
+                                    contentDescription = "${if(selectedGuardians.contains(guardian)) "Select" else "Unselect"} guardian for this walk.")
+                            }
+                        }
+                    }
+                }
+            }
         }
     )
 }
@@ -476,6 +525,7 @@ fun MapScreenPreview(){
                 MapUiState.SelectingDestination("", listOf(Place("Home", LatLng(0.0, 0.0)), Place("Gym",
                     LatLng(0.0 ,0.0)))),
                 UserLocation(LatLng(0.0,0.0), 0.0f),
+                emptyList(),
                 {},
                 {},
                 {},
