@@ -8,6 +8,7 @@ import com.example.luma.data.local.LocationRepository
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.Route
 import com.example.luma.data.local.RouteResult
+import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.UserLocation
 import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.distanceMeters
@@ -112,6 +113,19 @@ class WalkRepository(
                     "heartBeatAt" to FieldValue.serverTimestamp(),
                     "points" to route.points.map { point ->
                         GeoPoint(point.latitude, point.longitude)
+                    },
+                    "steps" to route.steps.map { step ->
+                        mapOf(
+                            "distanceMeters" to step.distanceMeters,
+                            "durationSeconds" to step.durationSeconds,
+                            "streetName" to step.streetName,
+                            "maneuverType" to step.maneuverType,
+                            "maneuverModifier" to (step.maneuverModifier ?: ""),
+                            "location" to GeoPoint(
+                                step.location.latitude,
+                                step.location.longitude
+                            )
+                        )
                     }
                 )
             ).await()
@@ -300,6 +314,26 @@ class WalkRepository(
 
         val position = walkDocSnapshot.getGeoPoint("position")?: GeoPoint(0.0, 0.0)
 
+
+        val steps = walkDocSnapshot.get("steps")
+                as? List<Map<String, Any>>
+            ?: emptyList()
+
+        val routeSteps = steps.mapNotNull { step ->
+            val location = step["location"] as? GeoPoint
+                ?: return@mapNotNull null
+
+            RouteStep(
+                distanceMeters = step["distanceMeters"] as Double,
+                durationSeconds = step["durationSeconds"] as Double,
+                streetName = step["streetName"] as String,
+                maneuverType = step["maneuverType"] as String,
+                maneuverModifier = step["maneuverModifier"] as String,
+                location = LatLng(location.latitude, location.longitude)
+            )
+        }
+
+
         return Walk(
             id = walkDocSnapshot.id,
             destination = Place(
@@ -309,7 +343,8 @@ class WalkRepository(
             route = Route(
                 points = pointsData.map { LatLng(it.latitude, it.longitude) },
                 distanceMeters = distanceMeters,
-                durationSeconds = durationSeconds
+                durationSeconds = durationSeconds,
+                steps = routeSteps
             ),
             LatLng(position.latitude, position.longitude)
         )

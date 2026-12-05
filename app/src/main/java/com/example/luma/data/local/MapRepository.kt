@@ -53,10 +53,27 @@ class MapRepository(private val photonApi: PhotonApi, private val osmrApi: OsmrA
             val response = osmrApi.route(coordinates)
             val best = response.routes.firstOrNull() ?: return RouteResult.NoRoute
 
+            val steps = best.legs.flatMap { leg ->
+                leg.steps.map { step ->
+                    RouteStep(
+                        distanceMeters = step.distance,
+                        durationSeconds = step.duration,
+                        streetName = step.name,
+                        maneuverType = step.maneuver.type,
+                        maneuverModifier = step.maneuver.modifier,
+                        location = LatLng(
+                            step.maneuver.location[1],
+                            step.maneuver.location[0]
+                        )
+                    )
+                }
+            }
+
             return RouteResult.Success(Route(
                 points = best.geometry.coordinates.map { LatLng(latitude = it[1], longitude = it[0] )},
                 distanceMeters = best.distance,
-                durationSeconds = best.duration
+                durationSeconds = best.duration,
+                steps = steps
             ))
 
         } catch (e: IOException) {

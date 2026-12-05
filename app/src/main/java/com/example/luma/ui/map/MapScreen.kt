@@ -10,24 +10,41 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Sos
+import androidx.compose.material.icons.filled.Straight
+import androidx.compose.material.icons.filled.TurnLeft
+import androidx.compose.material.icons.filled.TurnRight
+import androidx.compose.material.icons.filled.TurnSharpLeft
+import androidx.compose.material.icons.filled.TurnSharpRight
+import androidx.compose.material.icons.filled.TurnSlightLeft
+import androidx.compose.material.icons.filled.TurnSlightRight
+import androidx.compose.material.icons.filled.UTurnLeft
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -76,7 +94,9 @@ import org.maplibre.spatialk.geojson.Position
 import java.time.LocalTime
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.style.TextAlign
+import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.guardian.Guardian
+import java.util.Locale
 
 
 @Composable
@@ -428,47 +448,27 @@ fun CurrentWalk(
     onWalkFinished: () -> Unit
 ){
 
+    val route =  state.walk.route
+
     Column(modifier = Modifier
         .fillMaxWidth()
         .fillMaxHeight()
         .padding(16.dp),
-        verticalArrangement = Arrangement.Bottom,
+        verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally) {
 
         // Directions
+        DirectionCard(
+            if (route.steps.isNotEmpty()) route.steps[0] else null,
+            route.distanceMeters,
+            route.durationSeconds
+        )
 
         // Buttons
-        Column(modifier = Modifier
-            .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier
-                .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledTonalButton({ onRequestConfirmation(WalkConfirmationDialogType.Cancel) }, modifier = Modifier
-                    .weight(1.0f)) {
-                    Text("Cancel")
-                }
-                FilledTonalButton({ onRequestConfirmation(WalkConfirmationDialogType.Finish) }, modifier = Modifier
-                    .weight(1.0f)) {
-                    Text("Finish")
-                }
-            }
-
-            Row(modifier = Modifier
-                .height(150.dp)
-                .fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center) {
-                Button({ onSosSent() }, modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text("SOS")
-                }
-            }
-        }
-
+        WalkButtons(
+            onRequestConfirmation,
+            onSosSent
+        )
     }
 
     if(state.walkConfirmationDialogType == WalkConfirmationDialogType.Cancel){
@@ -492,6 +492,165 @@ fun CurrentWalk(
             }
         )
     }
+}
+
+@Composable
+fun DirectionCard(
+    step: RouteStep?,
+    remainingDistanceMeters: Double,
+    remainingDurationSeconds: Double
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (step != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Icon(
+                        imageVector = getManeuverIcon(step),
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp)
+                    )
+
+                    Column {
+                        Text(
+                            text = getManeuverText(step),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        if (step.streetName.isNotBlank()) {
+                            Text(
+                                text = "Onto ${step.streetName}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+
+
+                Text(
+                    text = formatDistance(step.distanceMeters),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            } else {
+                Text("No upcoming directions")
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Remaining distance")
+                Text(formatDistance(remainingDistanceMeters))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Estimated arrival")
+
+                val arrivalTime = LocalTime.now()
+                    .plusSeconds(remainingDurationSeconds.toLong())
+
+                Text(
+                    text = "${arrivalTime.hour}:${arrivalTime.minute}"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WalkButtons(
+    onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
+    onSosSent: () -> Unit,
+){
+    val colorScheme = MaterialTheme.colorScheme
+
+    Card(modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onRequestConfirmation(WalkConfirmationDialogType.Cancel)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Cancel")
+                }
+
+                Button(
+                    onClick = {
+                        onRequestConfirmation(WalkConfirmationDialogType.Finish)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Finish")
+                }
+            }
+
+            Button(
+                onClick = onSosSent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorScheme.error,
+                    contentColor = colorScheme.onError
+                )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Sos,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp)
+                    )
+
+                    Text(
+                        "Send an emergency alert",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+
 }
 
 
@@ -540,3 +699,47 @@ fun MapScreenPreview(){
     }
 }
 
+fun getManeuverIcon(step: RouteStep): ImageVector {
+    return when (step.maneuverModifier) {
+        "left" -> Icons.Default.TurnLeft
+        "right" -> Icons.Default.TurnRight
+        "slight left" -> Icons.Default.TurnSlightLeft
+        "slight right" -> Icons.Default.TurnSlightRight
+        "sharp left" -> Icons.Default.TurnSharpLeft
+        "sharp right" -> Icons.Default.TurnSharpRight
+        "uturn" -> Icons.Default.UTurnLeft
+        else -> Icons.Default.Straight
+    }
+}
+
+fun getManeuverText(step: RouteStep): String {
+    return when (step.maneuverType) {
+        "turn" -> when (step.maneuverModifier) {
+            "left" -> "Turn left"
+            "right" -> "Turn right"
+            "slight left" -> "Turn slightly left"
+            "slight right" -> "Turn slightly right"
+            "sharp left" -> "Turn sharply left"
+            "sharp right" -> "Turn sharply right"
+            "uturn" -> "Make a U-turn"
+            else -> "Turn"
+        }
+
+        "depart" -> "Start walking"
+        "arrive" -> "You have arrived"
+        "continue" -> "Continue straight"
+        "new name" -> "Continue onto another street"
+        "roundabout" -> "Enter the roundabout"
+        "rotary" -> "Enter the rotary"
+        "merge" -> "Merge"
+        "fork" -> "Take the indicated fork"
+        "end of road" -> "At the end of the road"
+        else -> "Continue"
+    }
+}
+
+fun formatDistance(distance: Double) : String {
+    val inKm = distance >= 1000
+    return if (inKm) "${String.format(Locale.getDefault(),"%.1f", distance / 1000)} km"
+        else "${distance} m"
+}
