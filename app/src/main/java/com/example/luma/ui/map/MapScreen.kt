@@ -308,9 +308,11 @@ fun DestinationSelection(
             val readyRoute = state.readyRoute
             if (readyRoute != null){
                 Card(modifier = Modifier
+                    .fillMaxWidth(),
                 ) {
 
                     Column(modifier = Modifier
+                        .fillMaxWidth()
                         .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
