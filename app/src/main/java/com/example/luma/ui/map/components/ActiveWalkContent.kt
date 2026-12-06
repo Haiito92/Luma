@@ -33,10 +33,10 @@ import androidx.compose.ui.unit.dp
 import com.example.luma.data.local.RouteStep
 import com.example.luma.ui.map.MapUiState
 import com.example.luma.ui.map.WalkConfirmationDialogType
-import com.example.luma.ui.map.formatDistance
-import com.example.luma.ui.map.formatTime
 import com.example.luma.ui.map.getManeuverIcon
 import com.example.luma.ui.map.getManeuverText
+import com.example.luma.utils.formatDistance
+import com.example.luma.utils.formatTime
 import java.time.LocalTime
 
 @Composable

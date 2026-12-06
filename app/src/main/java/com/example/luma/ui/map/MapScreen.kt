@@ -228,13 +228,3 @@ fun getManeuverText(step: RouteStep): String {
         else -> "Continue"
     }
 }
-
-fun formatDistance(distance: Double) : String {
-    val inKm = distance >= 1000
-    return if (inKm) "${String.format(Locale.getDefault(),"%.1f", distance / 1000)} km"
-        else "${distance} m"
-}
-
-fun formatTime(time: LocalTime) : String {
-    return time.format(DateTimeFormatter.ofPattern("HH:mm"))
-}

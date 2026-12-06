@@ -38,7 +38,7 @@ import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.ui.components.LumaDockedSearchBar
 import com.example.luma.ui.map.MapUiState
-import com.example.luma.ui.map.formatTime
+import com.example.luma.utils.formatTime
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.overlay.CompassButton
 import org.maplibre.compose.overlay.ExpandingAttributionButton
