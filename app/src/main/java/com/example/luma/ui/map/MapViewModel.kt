@@ -43,8 +43,8 @@ class MapViewModel(
     private val _walkConfirmation = MutableStateFlow<WalkConfirmationDialogType>(
         WalkConfirmationDialogType.None)
 
-    private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
-    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
+
+    val guardians: StateFlow<GuardiansResult> = guardiansRepository.guardians
 
     val state: StateFlow<MapUiState> = combine(
         _selectionState,
@@ -60,29 +60,9 @@ class MapViewModel(
             ?: _selectionState.value
     )
 
-
-    private var locationJob: Job? = null
     private var searchJob: Job? = null
 
     private var routeJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            guardiansRepository.guardiansUpdates().collect { result ->
-                when(result){
-                    is GuardiansResult.Success -> {
-                        _guardians.value = result.guardians
-                    }
-                    is GuardiansResult.Failed -> {
-                        Log.d("MapViewModel", "Failed to find guardians.")
-                    }
-                    is GuardiansResult.NotSignIn -> {
-                        Log.d("MapViewModel", "Not signed in, can't find guardians.")
-                    }
-                }
-            }
-        }
-    }
 
     fun onQueryChange(newQuery: String){
         // We do a first update for the text to not lag

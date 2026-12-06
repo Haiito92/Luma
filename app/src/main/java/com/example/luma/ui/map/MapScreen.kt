@@ -94,6 +94,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.guardian.Guardian
+import com.example.luma.data.local.guardian.GuardiansResult
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -103,7 +104,7 @@ fun MapScreen(mapViewModel: MapViewModel){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
-    val guardians by mapViewModel.guardians.collectAsStateWithLifecycle()
+    val guardianResult by mapViewModel.guardians.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
 
@@ -155,7 +156,7 @@ fun MapScreen(mapViewModel: MapViewModel){
     MapContent(
         state,
         userLocation,
-        guardians,
+        guardianResult,
         mapViewModel::onQueryChange,
         mapViewModel::onMatchSelected,
         mapViewModel::onDestinationConfirmed,
@@ -170,7 +171,7 @@ fun MapScreen(mapViewModel: MapViewModel){
 fun MapContent(
     state: MapUiState,
     userLocation: UserLocation?,
-    guardians: List<Guardian>,
+    guardianResult: GuardiansResult,
     onQueryChange: (String) -> Unit,
     onMatchSelected: (Place) -> Unit,
     onDestinationConfirmed: (List<Guardian>) -> Unit,
@@ -272,7 +273,7 @@ fun MapContent(
 
     if (showSelectGuardiansDialog){
         SelectGuardiansDialog(
-            guardians = guardians,
+            guardianResult = guardianResult,
             onDismiss = {
                 showSelectGuardiansDialog = false
             },
@@ -368,7 +369,7 @@ fun DestinationSelection(
 
 @Composable
 fun SelectGuardiansDialog(
-    guardians: List<Guardian>,
+    guardianResult: GuardiansResult,
     onDismiss: () -> Unit,
     onConfirm: (List<Guardian>) -> Unit
 ){
@@ -379,6 +380,7 @@ fun SelectGuardiansDialog(
         onDismissRequest = { onDismiss() },
         confirmButton = {
             TextButton(
+                enabled = guardianResult is GuardiansResult.Success,
                 onClick = { onConfirm(selectedGuardians) }
             ) {
                 Text("Start walk!")
@@ -399,51 +401,76 @@ fun SelectGuardiansDialog(
         },
         text = {
 
-            if (guardians.isEmpty()){
-                Text(
-                    text = "You don't have any guardian...",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontStyle = FontStyle.Italic
-                )
-            }
-            else{
+            when(guardianResult){
+                is GuardiansResult.Success -> {
 
-                LazyColumn(modifier = Modifier
-                ) {
-                    items(guardians){ guardian ->
+                    val guardians = guardianResult.guardians
+                    if (guardians.isEmpty()){
+                        Text(
+                            text = "You don't have any guardian...",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic
+                        )
+                    }
+                    else{
 
-                        Card(modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth()
+                        LazyColumn(modifier = Modifier
                         ) {
-                            Row(modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = guardian.fullName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                            items(guardians){ guardian ->
 
-                                IconButton(onClick = {
-                                    if (selectedGuardians.contains(guardian)){
-                                        selectedGuardians -= guardian
-                                    }else{
-                                        selectedGuardians += guardian
+                                Card(modifier = Modifier
+                                    .padding(16.dp)
+                                    .fillMaxWidth()
+                                ) {
+                                    Row(modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = guardian.fullName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+
+                                        IconButton(onClick = {
+                                            if (selectedGuardians.contains(guardian)){
+                                                selectedGuardians -= guardian
+                                            }else{
+                                                selectedGuardians += guardian
+                                            }
+                                        }) {
+                                            Icon(
+                                                imageVector = if(selectedGuardians.contains(guardian)) Icons.Default.Clear else Icons.Default.Add,
+                                                contentDescription = "${if(selectedGuardians.contains(guardian)) "Select" else "Unselect"} guardian for this walk.")
+                                        }
                                     }
-                                }) {
-                                    Icon(
-                                        imageVector = if(selectedGuardians.contains(guardian)) Icons.Default.Clear else Icons.Default.Add,
-                                        contentDescription = "${if(selectedGuardians.contains(guardian)) "Select" else "Unselect"} guardian for this walk.")
                                 }
                             }
                         }
                     }
                 }
+
+                is GuardiansResult.Failed -> {
+                    Text(
+                        text = "Failed to query guardians!",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                is GuardiansResult.NotSignIn -> {
+                    Text(
+                        text = "Can't select guardians: not signed in!",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
+
         }
     )
 }
@@ -696,7 +723,7 @@ fun MapScreenPreview(){
                 MapUiState.SelectingDestination("", listOf(Place("Home", LatLng(0.0, 0.0)), Place("Gym",
                     LatLng(0.0 ,0.0)))),
                 UserLocation(LatLng(0.0,0.0), 0.0f),
-                emptyList(),
+                GuardiansResult.NotSignIn,
                 {},
                 {},
                 {},

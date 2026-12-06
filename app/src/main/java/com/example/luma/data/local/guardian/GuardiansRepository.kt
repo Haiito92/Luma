@@ -6,6 +6,8 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 data class FollowedPerson(
@@ -24,13 +27,26 @@ data class FollowedPerson(
     val isSosActive: Boolean = false
 )
 
-class GuardiansRepository(val db: FirebaseFirestore, val authRepository: AuthRepository) {
+@OptIn(ExperimentalCoroutinesApi::class)
+class GuardiansRepository(
+    private val db: FirebaseFirestore,
+    private val authRepository: AuthRepository,
+    private val appScope : CoroutineScope
+) {
 
     private val users by lazy { db.collection("user") }
     private val links by lazy { db.collection("links") }
 
-    private val _selectedPerson = MutableStateFlow<FollowedPerson?>(null)
-    val selectedPerson: StateFlow<FollowedPerson?> = _selectedPerson.asStateFlow()
+    private val _guardians = MutableStateFlow<GuardiansResult>(GuardiansResult.NotSignIn)
+    val guardians: StateFlow<GuardiansResult> = _guardians.asStateFlow()
+
+    init {
+        appScope.launch {
+            guardiansUpdates().collect {
+                _guardians.value = it
+            }
+        }
+    }
 
     suspend fun addGuardianRequest(guardianEmail: String) : AddGuardianResult {
         val me = authRepository.currentUser.value ?: return AddGuardianResult.NotSignedIn
@@ -65,36 +81,38 @@ class GuardiansRepository(val db: FirebaseFirestore, val authRepository: AuthRep
         }
     }
 
-    fun pendingRequestsUpdates() : Flow<PendingRequestsResult> = callbackFlow {
-        val me = authRepository.currentUser.value
-        if(me == null) {
-            trySend(PendingRequestsResult.NotSignIn)
-            close()
-            return@callbackFlow
-        }
+    fun pendingRequestsUpdates() : Flow<PendingRequestsResult> =
+        authRepository.currentUser.flatMapLatest { me ->
 
-        val registration = links
-            .whereEqualTo("guardianId", me.documentId)
-            .whereEqualTo("status", "pending")
-            .addSnapshotListener { snapshot, exception ->
-                if(exception != null || snapshot == null) {
-                    trySend(PendingRequestsResult.Failed)
-                    return@addSnapshotListener
-                }
-
-                val requests = snapshot.documents.map { doc ->
-                    GuardianRequest(
-                        linkId = doc.id,
-                        walkerFullName = doc.getString("walkerFullName") ?: "Unknown",
-                        createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: Long.MAX_VALUE
-                    )
-                }.sortedByDescending { it.createdAtMillis }
-
-                trySend(PendingRequestsResult.Success(requests))
+            if (me == null){
+                flowOf(PendingRequestsResult.NotSignIn)
             }
+            else {
+                callbackFlow<PendingRequestsResult> {
+                    val registration = links
+                        .whereEqualTo("guardianId", me.documentId)
+                        .whereEqualTo("status", "pending")
+                        .addSnapshotListener { snapshot, exception ->
+                            if(exception != null || snapshot == null) {
+                                trySend(PendingRequestsResult.Failed)
+                                return@addSnapshotListener
+                            }
 
-        awaitClose { registration.remove() }
-    }
+                            val requests = snapshot.documents.map { doc ->
+                                GuardianRequest(
+                                    linkId = doc.id,
+                                    walkerFullName = doc.getString("walkerFullName") ?: "Unknown",
+                                    createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: Long.MAX_VALUE
+                                )
+                            }.sortedByDescending { it.createdAtMillis }
+
+                            trySend(PendingRequestsResult.Success(requests))
+                        }
+
+                    awaitClose { registration.remove() }
+                }
+            }
+        }
 
     suspend fun acceptGuardianRequest(linkId: String){
         val linkDoc = links.document(linkId)
@@ -135,7 +153,7 @@ class GuardiansRepository(val db: FirebaseFirestore, val authRepository: AuthRep
             }
     }
 
-    fun guardiansUpdates() : Flow<GuardiansResult> =
+    private fun guardiansUpdates() : Flow<GuardiansResult> =
         authRepository.currentUser.flatMapLatest { me ->
 
             if(me == null) {
@@ -168,37 +186,40 @@ class GuardiansRepository(val db: FirebaseFirestore, val authRepository: AuthRep
             }
         }
 
-    fun guardedUpdates() : Flow<GuardedResult> = callbackFlow {
-        val me = authRepository.currentUser.value
-        if(me == null) {
-            trySend(GuardedResult.NotSignIn)
-            close()
-            return@callbackFlow
+    fun guardedUpdates() : Flow<GuardedResult> =
+        authRepository.currentUser.flatMapLatest { me ->
+            if(me == null){
+                flowOf(GuardedResult.NotSignIn)
+            }
+            else{
+                callbackFlow<GuardedResult> {
+                    val registration = links
+                        .whereEqualTo("guardianId", me.documentId)
+                        .whereEqualTo("status", "accepted")
+                        .addSnapshotListener { snapshot, exception ->
+                            if(exception != null || snapshot == null) {
+                                trySend(GuardedResult.Failed)
+                                return@addSnapshotListener
+                            }
+
+                            val guarded = snapshot.documents.map { doc ->
+                                Guarded(
+                                    doc.getString("walkerId").orEmpty(),
+                                    doc.getString("walkerFullName").orEmpty(),
+                                    doc.id,
+
+                                    )
+                            }.sortedBy{ it.fullName }
+
+                            trySend(GuardedResult.Success(guarded))
+                        }
+
+                    awaitClose { registration.remove() }
+                }
+            }
         }
 
-        val registration = links
-            .whereEqualTo("guardianId", me.documentId)
-            .whereEqualTo("status", "accepted")
-            .addSnapshotListener { snapshot, exception ->
-                if(exception != null || snapshot == null) {
-                    trySend(GuardedResult.Failed)
-                    return@addSnapshotListener
-                }
 
-                val guarded = snapshot.documents.map { doc ->
-                    Guarded(
-                        doc.getString("walkerId").orEmpty(),
-                        doc.getString("walkerFullName").orEmpty(),
-                        doc.id,
-
-                    )
-                }.sortedBy{ it.fullName }
-
-                trySend(GuardedResult.Success(guarded))
-            }
-
-        awaitClose { registration.remove() }
-    }
 
     suspend fun getAllGuardiansIds() : List<String>{
         val me = authRepository.currentUser.value ?: return emptyList()
@@ -225,25 +246,5 @@ class GuardiansRepository(val db: FirebaseFirestore, val authRepository: AuthRep
             .await()
             .documents
             .mapNotNull { it.getString("guardianId") }
-    }
-
-    fun selectPerson(person: FollowedPerson) {
-        _selectedPerson.update { person }
-    }
-
-    fun clearSelectedPerson() {
-        _selectedPerson.update { null }
-    }
-
-    fun updateRemainingTime(personId: String, remainingMinutes: Int) {
-
-    }
-
-    fun onSosReceived(personId: String) {
-
-    }
-
-    fun findFollowedPersonByName(name: String): FollowedPerson? {
-        return null
     }
 }

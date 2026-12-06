@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.luma.data.local.guardian.Guarded
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardianRequest
+import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.ui.app.LumaAppPreviewScaffold
 import com.example.luma.ui.components.LumaTextButton
 import com.example.luma.ui.theme.LumaTheme
@@ -57,7 +59,7 @@ fun GuardiansScreen(
     viewModel: GuardiansViewModel = viewModel(factory = GuardiansViewModelFactory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val guardians by viewModel.guardians.collectAsStateWithLifecycle()
+    val guardiansResult by viewModel.guardians.collectAsStateWithLifecycle()
     val guarded by viewModel.guarded.collectAsStateWithLifecycle()
     val pendingRequests by viewModel.pendingRequests.collectAsStateWithLifecycle()
 
@@ -73,7 +75,7 @@ fun GuardiansScreen(
         is GuardiansUiState.ViewingContacts -> {
             GuardiansContent(
                 selectedTab = currentState.selectedTab,
-                guardians = guardians,
+                guardiansResult = guardiansResult,
                 guardeds = guarded,
                 onGuardiansTabClick = { viewModel.onTabSelected(GuardiansTab.Guardians) },
                 onGuardedTabClick = { viewModel.onTabSelected(GuardiansTab.Guarded) },
@@ -101,7 +103,7 @@ fun GuardiansScreen(
 @Composable
 fun GuardiansContent(
     selectedTab: GuardiansTab = GuardiansTab.Guardians,
-    guardians: List<Guardian> = emptyList(),
+    guardiansResult: GuardiansResult = GuardiansResult.NotSignIn,
     guardeds: List<GuardedUiItemState> = emptyList(),
     onGuardiansTabClick: () -> Unit = {},
     onGuardedTabClick: () -> Unit = {},
@@ -147,7 +149,7 @@ fun GuardiansContent(
             when (selectedTab){
                 GuardiansTab.Guardians -> {
                     GuardiansList(
-                        guardians,
+                        guardiansResult,
                         onRemoveContact
                     )
                 }
@@ -176,7 +178,7 @@ fun GuardianFloatingActionButton(
 
 @Composable
 fun GuardiansList(
-    guardians: List<Guardian>,
+    guardiansResult: GuardiansResult,
     onRemoveContact: (String) -> Unit
 ){
     Column(modifier = Modifier.fillMaxSize()){
@@ -184,13 +186,43 @@ fun GuardiansList(
             modifier = Modifier.weight(1.0f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(guardians) { guardian ->
-                GuardianItem(
-                    name = guardian.fullName,
-                    linkId = guardian.linkId,
-                    onRemoveContact
-                )
+
+            when(guardiansResult){
+                is GuardiansResult.Success -> {
+
+                    val guardians = guardiansResult.guardians
+                    items(guardians) { guardian ->
+                        GuardianItem(
+                            name = guardian.fullName,
+                            linkId = guardian.linkId,
+                            onRemoveContact
+                        )
+                    }
+                }
+
+                is GuardiansResult.Failed -> {
+                    item(){
+                        Text(
+                            text = "Failed to get guardians!",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+
+                is GuardiansResult.NotSignIn -> {
+                    item(){
+                        Text(
+                            text = "Can't view guardians: not signed in!",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
+
         }
     }
 }

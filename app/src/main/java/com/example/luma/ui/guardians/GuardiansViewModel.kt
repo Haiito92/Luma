@@ -51,8 +51,7 @@ class GuardiansViewModel(
 
     private val _sosWalks = MutableStateFlow<List<SosWalk>>(emptyList())
 
-    private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
-    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
+    val guardians: StateFlow<GuardiansResult> = guardiansRepository.guardians
 
     private val _guarded = MutableStateFlow<List<Guarded>>(emptyList())
 
@@ -77,13 +76,6 @@ class GuardiansViewModel(
         )
 
     init {
-        viewModelScope.launch {
-            guardiansRepository.guardiansUpdates().collect { result ->
-                if (result is GuardiansResult.Success){
-                    _guardians.value = result.guardians
-                }
-            }
-        }
 
         viewModelScope.launch {
             guardiansRepository.guardedUpdates().collect { result ->
