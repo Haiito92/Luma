@@ -1,4 +1,4 @@
-package com.example.luma.data.remote
+package com.example.luma.data.remote.osmr
 
 import retrofit2.http.GET
 import retrofit2.http.Path

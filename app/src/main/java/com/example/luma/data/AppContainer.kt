@@ -8,14 +8,16 @@ import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.SettingsRepository
 import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.walk.WalkRepository
-import com.example.luma.data.remote.OsmrApi
-import com.example.luma.data.remote.PhotonApi
+import com.example.luma.data.remote.messaging.FcmRepository
+import com.example.luma.data.remote.messaging.FcmResult
+import com.example.luma.data.remote.osmr.OsmrApi
+import com.example.luma.data.remote.photon.PhotonApi
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -26,10 +28,12 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 class AppContainer(context: Context) {
 
     // Scope to launch coroutine where there is no predifined scopes
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val db = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
+
+    private val messaging = FirebaseMessaging.getInstance()
 
     private val httpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
@@ -72,6 +76,8 @@ class AppContainer(context: Context) {
 
     val settingsRepository = SettingsRepository()
 
+    val fcmRepository = FcmRepository(authRepository, db, messaging)
+
     fun initialize(){
         appScope.launch {
             authRepository.authState.collect { authState ->
@@ -93,7 +99,22 @@ class AppContainer(context: Context) {
                     }
                 }
             }
+        }
 
+        appScope.launch {
+            fcmRepository.registerDeviceUpdates().collect { result ->
+                when(result){
+                    is FcmResult.Success -> {
+
+                    }
+                    is FcmResult.Failed -> {
+
+                    }
+                    is FcmResult.NotSignedIn -> {
+
+                    }
+                }
+            }
         }
     }
 }

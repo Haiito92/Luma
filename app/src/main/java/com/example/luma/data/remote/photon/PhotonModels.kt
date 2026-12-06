@@ -1,4 +1,4 @@
-package com.example.luma.data.remote
+package com.example.luma.data.remote.photon
 
 import kotlinx.serialization.Serializable
 
