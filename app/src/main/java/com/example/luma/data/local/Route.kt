@@ -3,5 +3,15 @@ package com.example.luma.data.local
 data class Route(
     val points: List<LatLng>, // path
     val distanceMeters: Double,
-    val durationSeconds: Double
+    val durationSeconds: Double,
+    val steps: List<RouteStep>
+)
+
+data class RouteStep(
+    val distanceMeters: Double,
+    val durationSeconds: Double,
+    val streetName: String,
+    val maneuverType: String,
+    val maneuverModifier: String?,
+    val location: LatLng
 )

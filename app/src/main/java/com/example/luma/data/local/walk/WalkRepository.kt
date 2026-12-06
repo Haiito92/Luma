@@ -7,11 +7,16 @@ import com.example.luma.data.local.LatLng
 import com.example.luma.data.local.LocationRepository
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.Route
+import com.example.luma.data.local.RouteResult
+import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.UserLocation
 import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.distanceMeters
 import com.example.luma.data.local.guardian.GuardedResult
+import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
+import com.example.luma.data.local.guardian.GuardiansResult
+import com.example.luma.data.remote.OsmrApi
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -26,8 +31,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -36,7 +44,8 @@ class WalkRepository(
     private val locationRepository: LocationRepository,
     private val guardiansRepository: GuardiansRepository,
     private val appScope: CoroutineScope,
-    private val db: FirebaseFirestore
+    private val db: FirebaseFirestore,
+    private val osmrApi: OsmrApi
 ) {
 
     private val walks by lazy { db.collection("walks") }
@@ -78,14 +87,14 @@ class WalkRepository(
         }
     }
 
-    suspend fun startWalk(destination: Place, route: Route): StartWalkResult {
+    suspend fun startWalk(destination: Place, route: Route, selectedGuardians: List<Guardian>): StartWalkResult {
         val me = authRepository.currentUser.value ?: return StartWalkResult.NotSignedIn
         if (walkActive.value) return StartWalkResult.AlreadyInProgress
         if (route.points.size < 2 ) return StartWalkResult.InvalidRoute
 
         return try{
 
-            val guardiansId = guardiansRepository.getGuardiansIds()
+            val guardiansId = guardiansRepository.getGuardiansIds(selectedGuardians)
             val walkRef = walks.document()
 
             walkRef.set(
@@ -96,19 +105,28 @@ class WalkRepository(
                     "status" to "active",
                     "sosActive" to false,
                     "sosAt" to -1,
-                    "destination" to mapOf(
-                        "name" to destination.name,
-                        "location" to GeoPoint(destination.latLng.latitude, destination.latLng.longitude)
-                    ),
+                    "destinationName" to destination.name,
+                    "destinationLocation" to GeoPoint(destination.latLng.latitude, destination.latLng.longitude),
+                    "distance" to route.distanceMeters,
+                    "duration" to route.durationSeconds,
                     "startedAt" to FieldValue.serverTimestamp(),
                     "heartBeatAt" to FieldValue.serverTimestamp(),
-                    "route" to mapOf(
-                        "points" to route.points.map { point ->
-                            GeoPoint(point.latitude, point.longitude)
-                        },
-                        "distanceMeters" to route.distanceMeters,
-                        "durationSeconds" to route.durationSeconds
-                    )
+                    "points" to route.points.map { point ->
+                        GeoPoint(point.latitude, point.longitude)
+                    },
+                    "steps" to route.steps.map { step ->
+                        mapOf(
+                            "distanceMeters" to step.distanceMeters,
+                            "durationSeconds" to step.durationSeconds,
+                            "streetName" to step.streetName,
+                            "maneuverType" to step.maneuverType,
+                            "maneuverModifier" to (step.maneuverModifier ?: ""),
+                            "location" to GeoPoint(
+                                step.location.latitude,
+                                step.location.longitude
+                            )
+                        )
+                    }
                 )
             ).await()
 
@@ -134,16 +152,37 @@ class WalkRepository(
                 val elapsed = now - lastSentAt
                 val moved = lastSent?.let { it.distanceMeters(location.latLng) >= 10.0 } ?: true
 
+
+                val position = GeoPoint(location.latLng.latitude, location.latLng.longitude)
                 if((elapsed >= 15_000 && moved) || elapsed >= 60_000){
                     lastSentAt = now
                     lastSent = location.latLng
                     walks.document(walkId).update(
                         mapOf(
-                            "position" to GeoPoint(location.latLng.latitude, location.latLng.longitude),
-                            "positionAt" to FieldValue.serverTimestamp()
+                            "position" to position,
+                            "positionAt" to FieldValue.serverTimestamp(),
                         )
                     )
                 }
+
+                val walkRef = walks.document(walkId).get().await()
+
+                val destinationLocation = walkRef.getGeoPoint("destinationLocation")
+                val coordinates = "${position.longitude},${position.latitude};${destinationLocation?.longitude ?: 0},${destinationLocation?.latitude ?: 0}"
+
+                val response = osmrApi.route(coordinates)
+                val best = response.routes.firstOrNull()
+
+                if(best != null){
+                    walks.document(walkId).update(
+                        mapOf(
+                            "distance" to best.distance,
+                            "duration" to best.duration,
+                        )
+                    )
+                }
+
+                _activeWalk.update { walkFromDocument(walkRef) }
             }
         }
     }
@@ -212,36 +251,36 @@ class WalkRepository(
         }
     }
 
-    fun sosWalksUpdates(): Flow<SosWalksUpdateResult> = callbackFlow {
-        val me = authRepository.currentUser.value
-
-        if(me == null) {
-            trySend(SosWalksUpdateResult.NotSignedIn)
-            close()
-            return@callbackFlow
-        }
-
-        val registration = walks
-            .whereArrayContains("guardiansIds", me.documentId)
-            .whereEqualTo("sosActive", true)
-            .addSnapshotListener { snapshot, exception ->
-                if(exception != null || snapshot == null) {
-                    trySend(SosWalksUpdateResult.Failed)
-                    return@addSnapshotListener
-                }
-
-                val sosWalks = snapshot.documents.map { doc ->
-                    SosWalk(
-                        doc.id,
-                        doc.getString("walkerId").orEmpty()
-                    )
-                }
-
-                trySend(SosWalksUpdateResult.Success(sosWalks))
+    fun sosWalksUpdates(): Flow<SosWalksUpdateResult> =
+        authRepository.currentUser.flatMapLatest { me ->
+            if(me == null) {
+                flowOf(SosWalksUpdateResult.NotSignedIn)
             }
+            else {
+                callbackFlow<SosWalksUpdateResult> {
+                    val registration = walks
+                        .whereArrayContains("guardiansIds", me.documentId)
+                        .whereEqualTo("sosActive", true)
+                        .addSnapshotListener { snapshot, exception ->
+                            if (exception != null || snapshot == null) {
+                                trySend(SosWalksUpdateResult.Failed)
+                                return@addSnapshotListener
+                            }
 
-        awaitClose { registration.remove() }
-    }
+                            val sosWalks = snapshot.documents.map { doc ->
+                                SosWalk(
+                                    doc.id,
+                                    doc.getString("walkerId").orEmpty()
+                                )
+                            }
+
+                            trySend(SosWalksUpdateResult.Success(sosWalks))
+                        }
+
+                    awaitClose { registration.remove() }
+                }
+            }
+        }
 
     fun observeWalk(walkId: String): Flow<ObserveWalkResult> = callbackFlow {
 
@@ -266,16 +305,34 @@ class WalkRepository(
     }
 
     private fun walkFromDocument(walkDocSnapshot: DocumentSnapshot) : Walk{
-        val destinationData = walkDocSnapshot.get("destination") as Map<String, Any>
-        val name = destinationData["name"] as String
-        val location = destinationData["location"] as GeoPoint
+        val name = walkDocSnapshot.get("destinationName") as String
+        val location = walkDocSnapshot.get("destinationLocation") as GeoPoint
 
-        val routeData = walkDocSnapshot.get("route") as Map<String, Any>
-        val pointsData = routeData["points"] as List<GeoPoint>
-        val distanceMeters = routeData["distanceMeters"] as Double
-        val durationSeconds = routeData["durationSeconds"] as Double
+        val pointsData = walkDocSnapshot.get("points") as List<GeoPoint>
+        val distanceMeters = walkDocSnapshot.get("distance") as Double
+        val durationSeconds = walkDocSnapshot.get("duration") as Double
 
         val position = walkDocSnapshot.getGeoPoint("position")?: GeoPoint(0.0, 0.0)
+
+
+        val steps = walkDocSnapshot.get("steps")
+                as? List<Map<String, Any>>
+            ?: emptyList()
+
+        val routeSteps = steps.mapNotNull { step ->
+            val location = step["location"] as? GeoPoint
+                ?: return@mapNotNull null
+
+            RouteStep(
+                distanceMeters = step["distanceMeters"] as Double,
+                durationSeconds = step["durationSeconds"] as Double,
+                streetName = step["streetName"] as String,
+                maneuverType = step["maneuverType"] as String,
+                maneuverModifier = step["maneuverModifier"] as String,
+                location = LatLng(location.latitude, location.longitude)
+            )
+        }
+
 
         return Walk(
             id = walkDocSnapshot.id,
@@ -286,7 +343,8 @@ class WalkRepository(
             route = Route(
                 points = pointsData.map { LatLng(it.latitude, it.longitude) },
                 distanceMeters = distanceMeters,
-                durationSeconds = durationSeconds
+                durationSeconds = durationSeconds,
+                steps = routeSteps
             ),
             LatLng(position.latitude, position.longitude)
         )

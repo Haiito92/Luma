@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.tasks.await
 
@@ -167,36 +169,38 @@ class GuardiansRepository(
             }
     }
 
-    fun guardiansUpdates() : Flow<GuardiansResult> = callbackFlow {
-        val me = authRepository.currentUser.value
-        if(me == null) {
-            trySend(GuardiansResult.NotSignIn)
-            close()
-            return@callbackFlow
-        }
+    fun guardiansUpdates() : Flow<GuardiansResult> =
+        authRepository.currentUser.flatMapLatest { me ->
 
-        val registration = links
-            .whereEqualTo("walkerId", me.documentId)
-            .whereEqualTo("status", "accepted")
-            .addSnapshotListener { snapshot, exception ->
-                if(exception != null || snapshot == null) {
-                    trySend(GuardiansResult.Failed)
-                    return@addSnapshotListener
-                }
-
-                val guardians = snapshot.documents.map { doc ->
-                    Guardian(
-                        fullName = doc.getString("guardianFullName").orEmpty(),
-                        linkId = doc.id
-
-                    )
-                }.sortedBy { it.fullName }
-
-                trySend(GuardiansResult.Success(guardians))
+            if(me == null) {
+                flowOf(GuardiansResult.NotSignIn)
             }
+            else {
+                callbackFlow<GuardiansResult> {
+                    val registration = links
+                        .whereEqualTo("walkerId", me.documentId)
+                        .whereEqualTo("status", "accepted")
+                        .addSnapshotListener { snapshot, exception ->
+                            if(exception != null || snapshot == null) {
+                                trySend(GuardiansResult.Failed)
+                                return@addSnapshotListener
+                            }
 
-        awaitClose { registration.remove() }
-    }
+                            val guardians = snapshot.documents.map { doc ->
+                                Guardian(
+                                    fullName = doc.getString("guardianFullName").orEmpty(),
+                                    id = doc.getString("guardianId").orEmpty(),
+                                    linkId = doc.id
+                                )
+                            }.sortedBy { it.fullName }
+
+                            trySend(GuardiansResult.Success(guardians))
+                        }
+
+                    awaitClose { registration.remove() }
+                }
+            }
+        }
 
     fun guardedUpdates() : Flow<GuardedResult> = callbackFlow {
         val me = authRepository.currentUser.value
@@ -230,12 +234,27 @@ class GuardiansRepository(
         awaitClose { registration.remove() }
     }
 
-    suspend fun getGuardiansIds() : List<String>{
+    suspend fun getAllGuardiansIds() : List<String>{
         val me = authRepository.currentUser.value ?: return emptyList()
 
         return links
             .whereEqualTo("walkerId", me.documentId)
             .whereEqualTo("status", "accepted")
+            .get()
+            .await()
+            .documents
+            .mapNotNull { it.getString("guardianId") }
+    }
+
+    suspend fun getGuardiansIds(guardians: List<Guardian>) : List<String>{
+        val me = authRepository.currentUser.value ?: return emptyList()
+
+        if(guardians.isEmpty()) return emptyList()
+
+        return links
+            .whereEqualTo("walkerId", me.documentId)
+            .whereEqualTo("status", "accepted")
+            .whereIn("guardianId", guardians.map { it.id })
             .get()
             .await()
             .documents

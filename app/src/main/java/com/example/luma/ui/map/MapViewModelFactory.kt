@@ -11,7 +11,8 @@ val MapViewModelFactory = viewModelFactory {
         MapViewModel(
             app.container.mapRepository,
             app.container.locationRepository,
-            app.container.walkRepository
+            app.container.walkRepository,
+            app.container.guardiansRepository
         )
     }
 }

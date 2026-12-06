@@ -24,7 +24,12 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as LumaApplication
-                MapViewModel(app.container.mapRepository, app.container.locationRepository, app.container.walkRepository)
+                MapViewModel(
+                    app.container.mapRepository,
+                    app.container.locationRepository,
+                    app.container.walkRepository,
+                    app.container.guardiansRepository
+                )
             }
         }
     }
