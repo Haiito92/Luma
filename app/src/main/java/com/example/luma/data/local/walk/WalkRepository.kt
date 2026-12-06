@@ -18,6 +18,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.GeoPoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +50,9 @@ class WalkRepository(
     private val _activeWalk = MutableStateFlow<Walk?>(null)
     val activeWalk : StateFlow<Walk?> = _activeWalk.asStateFlow()
 
+    private val _sosWalksResult = MutableStateFlow<SosWalksUpdateResult>(SosWalksUpdateResult.NotSignedIn)
+    val sosWalksResult: StateFlow<SosWalksUpdateResult> = _sosWalksResult.asStateFlow()
+
     val walkActive : StateFlow<Boolean> = activeWalk
         .map { it != null }
         .stateIn(
@@ -58,6 +62,14 @@ class WalkRepository(
         )
 
     private var publishJob: Job? = null
+
+    init {
+        appScope.launch {
+            sosWalksUpdates().collect {
+                _sosWalksResult.value = it
+            }
+        }
+    }
 
     suspend fun recoverActiveWalk(){
         val me = authRepository.currentUser.value ?: return
@@ -248,7 +260,8 @@ class WalkRepository(
         }
     }
 
-    fun sosWalksUpdates(): Flow<SosWalksUpdateResult> =
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun sosWalksUpdates(): Flow<SosWalksUpdateResult> =
         authRepository.currentUser.flatMapLatest { me ->
             if(me == null) {
                 flowOf(SosWalksUpdateResult.NotSignedIn)

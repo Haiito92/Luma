@@ -58,7 +58,19 @@ class GuardiansViewModel(
                 initialValue = emptyList()
             )
 
-    private val _sosWalks = MutableStateFlow<List<SosWalk>>(emptyList())
+    val sosWalks: StateFlow<List<SosWalk>> =
+        walkRepository.sosWalksResult
+            .map { result ->
+                when(result){
+                    is SosWalksUpdateResult.Success -> result.sosWalks
+                    else -> emptyList()
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
     val guardiansResult: StateFlow<GuardiansResult> = guardiansRepository.guardiansResult
     val guardians: StateFlow<List<Guardian>> =
         guardiansResult
@@ -75,7 +87,7 @@ class GuardiansViewModel(
             )
 
     val guarded: StateFlow<List<GuardedUiItemState>> =
-        combine(guardiansRepository.guardedResult, _sosWalks) { guardedResult, sosWalks ->
+        combine(guardiansRepository.guardedResult, sosWalks) { guardedResult, sosWalks ->
 
             if(guardedResult !is GuardedResult.Success){
                 return@combine emptyList<GuardedUiItemState>()
@@ -97,16 +109,6 @@ class GuardiansViewModel(
             SharingStarted.WhileSubscribed(5_000),
             emptyList()
         )
-
-    init {
-        viewModelScope.launch {
-            walkRepository.sosWalksUpdates().collect { result ->
-                if (result is SosWalksUpdateResult.Success) {
-                    _sosWalks.value = result.sosWalks
-                }
-            }
-        }
-    }
 
     fun onTabSelected(tab: GuardiansTab) {
         _state.update { it.copy(selectedTab = tab) }
