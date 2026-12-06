@@ -1,7 +1,9 @@
 package com.example.luma.ui.auth
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import com.example.luma.data.local.auth.AuthRepository
+import com.example.luma.data.local.auth.OAuthProviderType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +49,20 @@ class AuthViewModel(
             result.onSuccess {
             }.onFailure { exception ->
                 _authUiState.value = AuthUiState.Error(exception.message ?: "Account creation failed.")
+            }
+        }
+    }
+
+    fun onOAuthLogin(activity: Activity, providerType: OAuthProviderType) {
+        _authUiState.value = AuthUiState.Loading
+
+        authRepository.loginWithOAuth(activity, providerType) { result ->
+            result.onSuccess {
+                _authUiState.value = AuthUiState.Idle
+            }.onFailure { exception ->
+                _authUiState.value = AuthUiState.Error(
+                    exception.message ?: "${providerType.displayName} login failed."
+                )
             }
         }
     }

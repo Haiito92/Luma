@@ -104,7 +104,7 @@ fun MapScreen(mapViewModel: MapViewModel){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
-    val guardianResult by mapViewModel.guardians.collectAsStateWithLifecycle()
+    val guardiansResult by mapViewModel.guardiansResult.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
 
@@ -156,7 +156,7 @@ fun MapScreen(mapViewModel: MapViewModel){
     MapContent(
         state,
         userLocation,
-        guardianResult,
+        guardiansResult,
         mapViewModel::onQueryChange,
         mapViewModel::onMatchSelected,
         mapViewModel::onDestinationConfirmed,
@@ -171,7 +171,7 @@ fun MapScreen(mapViewModel: MapViewModel){
 fun MapContent(
     state: MapUiState,
     userLocation: UserLocation?,
-    guardianResult: GuardiansResult,
+    guardiansResult: GuardiansResult,
     onQueryChange: (String) -> Unit,
     onMatchSelected: (Place) -> Unit,
     onDestinationConfirmed: (List<Guardian>) -> Unit,
@@ -273,7 +273,7 @@ fun MapContent(
 
     if (showSelectGuardiansDialog){
         SelectGuardiansDialog(
-            guardianResult = guardianResult,
+            guardiansResult = guardiansResult,
             onDismiss = {
                 showSelectGuardiansDialog = false
             },
@@ -369,7 +369,7 @@ fun DestinationSelection(
 
 @Composable
 fun SelectGuardiansDialog(
-    guardianResult: GuardiansResult,
+    guardiansResult: GuardiansResult,
     onDismiss: () -> Unit,
     onConfirm: (List<Guardian>) -> Unit
 ){
@@ -380,7 +380,7 @@ fun SelectGuardiansDialog(
         onDismissRequest = { onDismiss() },
         confirmButton = {
             TextButton(
-                enabled = guardianResult is GuardiansResult.Success,
+                enabled = guardiansResult is GuardiansResult.Success,
                 onClick = { onConfirm(selectedGuardians) }
             ) {
                 Text("Start walk!")
@@ -401,10 +401,10 @@ fun SelectGuardiansDialog(
         },
         text = {
 
-            when(guardianResult){
+            when(guardiansResult){
                 is GuardiansResult.Success -> {
 
-                    val guardians = guardianResult.guardians
+                    val guardians = guardiansResult.guardians
                     if (guardians.isEmpty()){
                         Text(
                             text = "You don't have any guardian...",

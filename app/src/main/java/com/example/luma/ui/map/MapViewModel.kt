@@ -44,7 +44,7 @@ class MapViewModel(
         WalkConfirmationDialogType.None)
 
 
-    val guardians: StateFlow<GuardiansResult> = guardiansRepository.guardians
+    val guardiansResult: StateFlow<GuardiansResult> = guardiansRepository.guardiansResult
 
     val state: StateFlow<MapUiState> = combine(
         _selectionState,
