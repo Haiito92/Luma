@@ -62,6 +62,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.messaging)
     implementation(libs.maplibre.compose)
     implementation(libs.play.services.location)
     runtimeOnly("org.maplibre.compose:maplibre-compose-runtime-vulkan-android:0.20.0")

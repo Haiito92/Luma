@@ -1,4 +1,4 @@
-package com.example.luma.data.remote
+package com.example.luma.data.remote.osmr
 import kotlinx.serialization.Serializable
 
 @Serializable

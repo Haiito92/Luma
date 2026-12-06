@@ -1,8 +1,8 @@
 package com.example.luma.data.local
 
 import android.util.Log
-import com.example.luma.data.remote.OsmrApi
-import com.example.luma.data.remote.PhotonApi
+import com.example.luma.data.remote.osmr.OsmrApi
+import com.example.luma.data.remote.photon.PhotonApi
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException

@@ -1,4 +1,4 @@
-package com.example.luma.data.remote
+package com.example.luma.data.remote.photon
 
 import retrofit2.http.GET
 import retrofit2.http.Query

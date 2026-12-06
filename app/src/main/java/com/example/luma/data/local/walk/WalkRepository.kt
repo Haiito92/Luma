@@ -7,16 +7,11 @@ import com.example.luma.data.local.LatLng
 import com.example.luma.data.local.LocationRepository
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.Route
-import com.example.luma.data.local.RouteResult
 import com.example.luma.data.local.RouteStep
-import com.example.luma.data.local.UserLocation
-import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.distanceMeters
-import com.example.luma.data.local.guardian.GuardedResult
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
-import com.example.luma.data.local.guardian.GuardiansResult
-import com.example.luma.data.remote.OsmrApi
+import com.example.luma.data.remote.osmr.OsmrApi
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
