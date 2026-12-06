@@ -45,8 +45,18 @@ class GuardiansViewModel(
     private val _state = MutableStateFlow(GuardiansUiState())
     val state: StateFlow<GuardiansUiState> = _state.asStateFlow()
 
-    private val _pendingRequests = MutableStateFlow<List<GuardianRequest>>(emptyList())
-    val pendingRequests: StateFlow<List<GuardianRequest>> = _pendingRequests.asStateFlow()
+    val pendingRequests: StateFlow<List<GuardianRequest>> =
+        guardiansRepository.pendingRequestsResult
+            .map { result ->
+                when (result){
+                    is PendingRequestsResult.Success -> result.requests
+                    else -> emptyList()
+                }
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
 
     private val _sosWalks = MutableStateFlow<List<SosWalk>>(emptyList())
     val guardiansResult: StateFlow<GuardiansResult> = guardiansRepository.guardiansResult
@@ -64,11 +74,14 @@ class GuardiansViewModel(
                 initialValue = emptyList()
             )
 
-    private val _guarded = MutableStateFlow<List<Guarded>>(emptyList())
-
     val guarded: StateFlow<List<GuardedUiItemState>> =
-        combine(_guarded, _sosWalks) { guardedPeople, sosWalks ->
-            val mapped = guardedPeople.map { person ->
+        combine(guardiansRepository.guardedResult, _sosWalks) { guardedResult, sosWalks ->
+
+            if(guardedResult !is GuardedResult.Success){
+                return@combine emptyList<GuardedUiItemState>()
+            }
+
+            val mapped = guardedResult.guarded.map { person ->
                 val sosWalk = sosWalks.firstOrNull { it.walkerId == person.walkerId }
                 GuardedUiItemState(
                     walkerId = person.walkerId,
@@ -86,23 +99,6 @@ class GuardiansViewModel(
         )
 
     init {
-
-        viewModelScope.launch {
-            guardiansRepository.guardedUpdates().collect { result ->
-                if (result is GuardedResult.Success) {
-                    _guarded.value = result.guarded
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            guardiansRepository.pendingRequestsUpdates().collect { result ->
-                if (result is PendingRequestsResult.Success) {
-                    _pendingRequests.value = result.requests
-                }
-            }
-        }
-
         viewModelScope.launch {
             walkRepository.sosWalksUpdates().collect { result ->
                 if (result is SosWalksUpdateResult.Success) {
@@ -190,7 +186,7 @@ class GuardiansViewModel(
         val currentFavorite = if (isWalkerSide) {
             guardians.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
         } else {
-            _guarded.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
+            guarded.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
         }
 
         viewModelScope.launch {

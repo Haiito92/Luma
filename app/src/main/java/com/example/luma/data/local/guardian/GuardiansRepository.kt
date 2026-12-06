@@ -51,10 +51,28 @@ class GuardiansRepository(
     private val _guardiansResult = MutableStateFlow<GuardiansResult>(GuardiansResult.NotSignIn)
     val guardiansResult: StateFlow<GuardiansResult> = _guardiansResult.asStateFlow()
 
+    private val _guardedResult = MutableStateFlow<GuardedResult>(GuardedResult.NotSignIn)
+    val guardedResult: StateFlow<GuardedResult> = _guardedResult.asStateFlow()
+
+    private val _pendingRequestsResult = MutableStateFlow<PendingRequestsResult>(PendingRequestsResult.NotSignIn)
+    val pendingRequestsResult: StateFlow<PendingRequestsResult> = _pendingRequestsResult.asStateFlow()
+
     init {
         appScope.launch {
             guardiansUpdates().collect {
                 _guardiansResult.value = it
+            }
+        }
+
+        appScope.launch {
+            guardedUpdates().collect {
+                _guardedResult.value = it
+            }
+        }
+
+        appScope.launch {
+            pendingRequestsUpdates().collect {
+                _pendingRequestsResult.value = it
             }
         }
     }
@@ -104,7 +122,7 @@ class GuardiansRepository(
         }
     }
 
-    fun pendingRequestsUpdates() : Flow<PendingRequestsResult> =
+    private fun pendingRequestsUpdates() : Flow<PendingRequestsResult> =
         authRepository.currentUser.flatMapLatest { me ->
 
             if (me == null){
@@ -215,7 +233,7 @@ class GuardiansRepository(
             }
         }
 
-    fun guardedUpdates() : Flow<GuardedResult> =
+    private fun guardedUpdates() : Flow<GuardedResult> =
         authRepository.currentUser.flatMapLatest { me ->
             if(me == null){
                 flowOf(GuardedResult.NotSignIn)
