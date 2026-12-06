@@ -148,7 +148,8 @@ class AuthRepository (
     }
 
     fun deleteCurrentAccount() {
-
+        // TODO delete auth side
+        // TODO delete user firestore side
     }
 
     private fun com.google.firebase.firestore.DocumentSnapshot.toLumaUser(

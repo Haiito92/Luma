@@ -10,20 +10,35 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 
 data class UserLocation(
     val latLng: LatLng,
     val accuracy: Float
 )
 
-class LocationRepository(val context: Context) {
+class LocationRepository(private val context: Context, private val appScope: CoroutineScope) {
 
     private val client = LocationServices.getFusedLocationProviderClient(context)
 
-    fun locationUpdates(): Flow<UserLocation> = callbackFlow {
+    private val _userLocation = MutableStateFlow<UserLocation?>(null)
+    val userLocation = _userLocation.asStateFlow()
+
+    init {
+        appScope.launch {
+            locationUpdates().collect { location ->
+                _userLocation.value = location
+            }
+        }
+    }
+
+    private fun locationUpdates(): Flow<UserLocation> = callbackFlow {
 
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED ||

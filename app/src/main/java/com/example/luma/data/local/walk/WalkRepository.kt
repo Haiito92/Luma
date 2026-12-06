@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -142,7 +143,7 @@ class WalkRepository(
             var lastSentAt = 0L
             var lastSent: LatLng? = null
 
-            locationRepository.locationUpdates().collect { location ->
+            locationRepository.userLocation.filterNotNull().collect { location ->
                 val now = SystemClock.elapsedRealtime()
                 val elapsed = now - lastSentAt
                 val moved = lastSent?.let { it.distanceMeters(location.latLng) >= 10.0 } ?: true
@@ -158,26 +159,27 @@ class WalkRepository(
                             "positionAt" to FieldValue.serverTimestamp(),
                         )
                     )
-                }
 
-                val walkRef = walks.document(walkId).get().await()
 
-                val destinationLocation = walkRef.getGeoPoint("destinationLocation")
-                val coordinates = "${position.longitude},${position.latitude};${destinationLocation?.longitude ?: 0},${destinationLocation?.latitude ?: 0}"
+                    val walkRef = walks.document(walkId).get().await()
 
-                val response = osmrApi.route(coordinates)
-                val best = response.routes.firstOrNull()
+                    val destinationLocation = walkRef.getGeoPoint("destinationLocation")
+                    val coordinates = "${position.longitude},${position.latitude};${destinationLocation?.longitude ?: 0},${destinationLocation?.latitude ?: 0}"
 
-                if(best != null){
-                    walks.document(walkId).update(
-                        mapOf(
-                            "distance" to best.distance,
-                            "duration" to best.duration,
+                    val response = osmrApi.route(coordinates)
+                    val best = response.routes.firstOrNull()
+
+                    if(best != null){
+                        walks.document(walkId).update(
+                            mapOf(
+                                "distance" to best.distance,
+                                "duration" to best.duration,
+                            )
                         )
-                    )
-                }
+                    }
 
-                _activeWalk.update { walkFromDocument(walkRef) }
+                    _activeWalk.update { walkFromDocument(walkRef) }
+                }
             }
         }
     }

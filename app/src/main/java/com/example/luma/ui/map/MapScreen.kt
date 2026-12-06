@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Sos
 import androidx.compose.material.icons.filled.Straight
 import androidx.compose.material.icons.filled.TurnLeft
@@ -39,7 +38,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,7 +62,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.luma.data.local.LatLng
 import com.example.luma.data.local.Place
-import com.example.luma.data.local.Route
 import com.example.luma.data.local.UserLocation
 import com.example.luma.data.local.walk.WalkService
 import com.example.luma.ui.app.LumaAppPreviewScaffold
@@ -93,9 +90,11 @@ import org.maplibre.compose.util.DpPadding
 import org.maplibre.spatialk.geojson.Position
 import java.time.LocalTime
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.guardian.Guardian
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 
@@ -125,7 +124,7 @@ fun MapScreen(mapViewModel: MapViewModel){
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val granted = results.values.any { it }      // fine OR coarse is enough
-        mapViewModel.onLocationPermissionResult(granted)
+        // mapViewModel.onLocationPermissionResult(granted)
 
         requestNotificationsIfNeeded()
     }
@@ -140,7 +139,7 @@ fun MapScreen(mapViewModel: MapViewModel){
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
         if (alreadyGranted) {
-            mapViewModel.onLocationPermissionResult(true)
+            // mapViewModel.onLocationPermissionResult(true)
 
             requestNotificationsIfNeeded()
         }
@@ -350,7 +349,7 @@ fun DestinationSelection(
 
                         val arrivalTime = LocalTime.now().plusSeconds(readyRoute.durationSeconds.toLong())
                         Text(
-                            text = "Arriving at: ${arrivalTime.hour}:${arrivalTime.minute}",
+                            text = "Arriving at: ${formatTime(arrivalTime)}",
                             fontWeight = FontWeight.Black
                         )
 
@@ -399,36 +398,47 @@ fun SelectGuardiansDialog(
             )
         },
         text = {
-            LazyColumn(modifier = Modifier
-            ) {
-                items(guardians){ guardian ->
 
-                    Card(modifier = Modifier
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier
+            if (guardians.isEmpty()){
+                Text(
+                    text = "You don't have any guardian...",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontStyle = FontStyle.Italic
+                )
+            }
+            else{
+
+                LazyColumn(modifier = Modifier
+                ) {
+                    items(guardians){ guardian ->
+
+                        Card(modifier = Modifier
+                            .padding(16.dp)
                             .fillMaxWidth()
-                            .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = guardian.fullName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = guardian.fullName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
 
-                            IconButton(onClick = {
-                                if (selectedGuardians.contains(guardian)){
-                                    selectedGuardians -= guardian
-                                }else{
-                                    selectedGuardians += guardian
+                                IconButton(onClick = {
+                                    if (selectedGuardians.contains(guardian)){
+                                        selectedGuardians -= guardian
+                                    }else{
+                                        selectedGuardians += guardian
+                                    }
+                                }) {
+                                    Icon(
+                                        imageVector = if(selectedGuardians.contains(guardian)) Icons.Default.Clear else Icons.Default.Add,
+                                        contentDescription = "${if(selectedGuardians.contains(guardian)) "Select" else "Unselect"} guardian for this walk.")
                                 }
-                            }) {
-                                Icon(
-                                    imageVector = if(selectedGuardians.contains(guardian)) Icons.Default.Clear else Icons.Default.Add,
-                                    contentDescription = "${if(selectedGuardians.contains(guardian)) "Select" else "Unselect"} guardian for this walk.")
                             }
                         }
                     }
@@ -566,7 +576,7 @@ fun DirectionCard(
                     .plusSeconds(remainingDurationSeconds.toLong())
 
                 Text(
-                    text = "${arrivalTime.hour}:${arrivalTime.minute}"
+                    text = formatTime(arrivalTime)
                 )
             }
         }
@@ -742,4 +752,8 @@ fun formatDistance(distance: Double) : String {
     val inKm = distance >= 1000
     return if (inKm) "${String.format(Locale.getDefault(),"%.1f", distance / 1000)} km"
         else "${distance} m"
+}
+
+fun formatTime(time: LocalTime) : String {
+    return time.format(DateTimeFormatter.ofPattern("HH:mm"))
 }

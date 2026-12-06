@@ -63,10 +63,9 @@ class AppContainer(context: Context) {
         .build()
         .create(OsmrApi::class.java)
 
+    val locationRepository = LocationRepository(context.applicationContext, appScope)
 
-    val mapRepository = MapRepository(photonApi, osmrApi)
-
-    val locationRepository = LocationRepository(context.applicationContext)
+    val mapRepository = MapRepository(photonApi, osmrApi, locationRepository)
 
     val authRepository = AuthRepository(db, auth)
 

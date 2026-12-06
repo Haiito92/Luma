@@ -1,14 +1,17 @@
 package com.example.luma.data.local
 
+import android.location.Location
 import android.util.Log
 import com.example.luma.data.remote.osmr.OsmrApi
 import com.example.luma.data.remote.photon.PhotonApi
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
+import kotlin.io.path.fileVisitor
 
 
-class MapRepository(private val photonApi: PhotonApi, private val osmrApi: OsmrApi) {
+class MapRepository(private val photonApi: PhotonApi, private val osmrApi: OsmrApi, private val locationRepository: LocationRepository) {
 
     fun isSearchable(query: String): Boolean = query.trim().length >= 1
 
@@ -31,7 +34,25 @@ class MapRepository(private val photonApi: PhotonApi, private val osmrApi: OsmrA
                 )
             }
 
-            SearchResult.Success(filtered)
+            val userLocation =
+                locationRepository.userLocation.value ?: return SearchResult.Success(filtered)
+
+
+            val currentLocation = Location("").apply {
+                latitude = userLocation.latLng.latitude
+                longitude = userLocation.latLng.longitude
+            }
+
+            val sorted = filtered.sortedBy { place ->
+                val resultsLocation = Location("").apply {
+                    latitude = place.latLng.latitude
+                    longitude = place.latLng.longitude
+                }
+
+                currentLocation.distanceTo(resultsLocation)
+            }
+
+            SearchResult.Success(sorted)
 
         } catch (e: IOException) {
             Log.e("Search", "No connection", e)

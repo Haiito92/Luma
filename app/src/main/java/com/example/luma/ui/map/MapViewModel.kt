@@ -36,8 +36,7 @@ class MapViewModel(
     private val guardiansRepository: GuardiansRepository
 ) : ViewModel() {
 
-    private val _userLocation = MutableStateFlow<UserLocation?>(null)
-    val userLocation: StateFlow<UserLocation?> = _userLocation.asStateFlow()
+    val userLocation: StateFlow<UserLocation?> = locationRepository.userLocation
 
     private val _selectionState = MutableStateFlow<MapUiState>(MapUiState.SelectingDestination("", listOf()))
 
@@ -85,15 +84,6 @@ class MapViewModel(
         }
     }
 
-    fun onLocationPermissionResult(granted: Boolean) {
-        if (granted && locationJob == null) {
-            locationJob = viewModelScope.launch {
-                locationRepository.locationUpdates()
-                    .collect { position -> _userLocation.value = position }
-            }
-        }
-    }
-
     fun onQueryChange(newQuery: String){
         // We do a first update for the text to not lag
         _selectionState.update { current ->
@@ -133,7 +123,7 @@ class MapViewModel(
     fun onMatchSelected(match: Place){
         routeJob?.cancel()
 
-        val currentUserLocation = _userLocation.value
+        val currentUserLocation = userLocation.value
 
         _selectionState.update { current ->
             if (current is MapUiState.SelectingDestination) {
