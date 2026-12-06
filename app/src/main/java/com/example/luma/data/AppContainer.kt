@@ -66,7 +66,7 @@ class AppContainer(context: Context) {
 
     val authRepository = AuthRepository(db, auth)
 
-    val guardiansRepository = GuardiansRepository(db, authRepository, context.applicationContext)
+    val guardiansRepository = GuardiansRepository(db, authRepository)
 
     val walkRepository = WalkRepository(authRepository, locationRepository, guardiansRepository, appScope, db, osmrApi)
 

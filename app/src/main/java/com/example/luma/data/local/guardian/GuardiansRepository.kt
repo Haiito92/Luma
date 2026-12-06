@@ -1,6 +1,5 @@
 package com.example.luma.data.local.guardian
 
-import android.content.Context
 import android.util.Log
 import com.example.luma.data.local.auth.AuthRepository
 import com.google.firebase.FirebaseNetworkException
@@ -35,35 +34,22 @@ data class FollowedPerson(
 
 class GuardiansRepository(
     val db: FirebaseFirestore,
-    val authRepository: AuthRepository,
-    context: Context
+    val authRepository: AuthRepository
 ) {
 
     private val users by lazy { db.collection("user") }
     private val links by lazy { db.collection("links") }
-    private val prefs = context.getSharedPreferences(FAVORITES_PREFS_NAME, Context.MODE_PRIVATE)
-
-    private val _favoriteEntries = MutableStateFlow(
-        prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
-    )
-    val favoriteEntries: StateFlow<Set<String>> = _favoriteEntries.asStateFlow()
 
     private val _selectedPerson = MutableStateFlow<FollowedPerson?>(null)
     val selectedPerson: StateFlow<FollowedPerson?> = _selectedPerson.asStateFlow()
 
-    private fun favoriteKey(linkId: String): String =
-        "${authRepository.currentUser.value?.documentId.orEmpty()}:$linkId"
-
-    fun isFavorite(linkId: String, entries: Set<String> = favoriteEntries.value): Boolean =
-        favoriteKey(linkId) in entries
-
-    fun toggleFavorite(linkId: String) {
-        val key = favoriteKey(linkId)
-        val updated = _favoriteEntries.value.toMutableSet().apply {
-            if (!add(key)) remove(key)
-        }.toSet()
-        prefs.edit().putStringSet(KEY_FAVORITES, HashSet(updated)).apply()
-        _favoriteEntries.value = updated
+    suspend fun setFavorite(linkId: String, isWalkerSide: Boolean, isFavorite: Boolean) {
+        val field = if (isWalkerSide) FIELD_FAVORITE_FOR_WALKER else FIELD_FAVORITE_FOR_GUARDIAN
+        try {
+            links.document(linkId).update(field, isFavorite).await()
+        } catch (e: Exception) {
+            Log.e("Guardian Favorite", "Failed to update favorite for $linkId", e)
+        }
     }
 
     suspend fun addGuardianRequest(guardianEmail: String) : AddGuardianResult {
@@ -84,8 +70,11 @@ class GuardiansRepository(
                     "guardianId" to guardianDoc.id,
                     "status" to "pending",
                     "createdAt" to FieldValue.serverTimestamp(),
-                    "walkerFullName" to "${me.name} ${me.lastName}".trim() ,
+                    "walkerFullName" to "${me.name} ${me.lastName}".trim(),
+                    "walkerEmail" to me.email.trim().lowercase(),
                     "guardianFullName" to "${guardianDoc.getString("name").orEmpty()} ${guardianDoc.getString("last name").orEmpty()}".trim(),
+                    FIELD_FAVORITE_FOR_WALKER to false,
+                    FIELD_FAVORITE_FOR_GUARDIAN to false,
                 )
             ).await()
 
@@ -120,6 +109,7 @@ class GuardiansRepository(
                     GuardianRequest(
                         linkId = doc.id,
                         walkerFullName = doc.getString("walkerFullName") ?: "Unknown",
+                        walkerEmail = doc.getString("walkerEmail").orEmpty(),
                         createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: Long.MAX_VALUE
                     )
                 }.sortedByDescending { it.createdAtMillis }
@@ -156,17 +146,17 @@ class GuardiansRepository(
             }
     }
 
-    suspend fun removeGuardianLink(linkId: String){
-        val linkDoc = links.document(linkId)
-        if (!linkDoc.get().await().exists()) return
-
-        linkDoc.delete()
-            .addOnSuccessListener {
-                /* TODO handle success */
+    suspend fun removeGuardianLink(linkId: String): Result<Unit> {
+        return try {
+            val linkDoc = links.document(linkId)
+            if (linkDoc.get().await().exists()) {
+                linkDoc.delete().await()
             }
-            .addOnFailureListener {
-                /* TODO handle failure */
-            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("Remove Guardian", "Failed to remove link $linkId", e)
+            Result.failure(e)
+        }
     }
 
     fun guardiansUpdates() : Flow<GuardiansResult> =
@@ -186,13 +176,18 @@ class GuardiansRepository(
                                 return@addSnapshotListener
                             }
 
-                            val guardians = snapshot.documents.map { doc ->
-                                Guardian(
-                                    fullName = doc.getString("guardianFullName").orEmpty(),
-                                    id = doc.getString("guardianId").orEmpty(),
-                                    linkId = doc.id
-                                )
-                            }.sortedBy { it.fullName }
+                            val guardians = sortWithFavoritesFirst(
+                                items = snapshot.documents.map { doc ->
+                                    Guardian(
+                                        fullName = doc.getString("guardianFullName").orEmpty(),
+                                        id = doc.getString("guardianId").orEmpty(),
+                                        linkId = doc.id,
+                                        isFavorite = doc.getBoolean(FIELD_FAVORITE_FOR_WALKER) ?: false
+                                    )
+                                },
+                                isFavorite = { it.isFavorite },
+                                name = { it.fullName }
+                            )
 
                             trySend(GuardiansResult.Success(guardians))
                         }
@@ -219,14 +214,18 @@ class GuardiansRepository(
                     return@addSnapshotListener
                 }
 
-                val guarded = snapshot.documents.map { doc ->
-                    Guarded(
-                        doc.getString("walkerId").orEmpty(),
-                        doc.getString("walkerFullName").orEmpty(),
-                        doc.id,
-
-                    )
-                }.sortedBy{ it.fullName }
+                val guarded = sortWithFavoritesFirst(
+                    items = snapshot.documents.map { doc ->
+                        Guarded(
+                            walkerId = doc.getString("walkerId").orEmpty(),
+                            fullName = doc.getString("walkerFullName").orEmpty(),
+                            linkId = doc.id,
+                            isFavorite = doc.getBoolean(FIELD_FAVORITE_FOR_GUARDIAN) ?: false
+                        )
+                    },
+                    isFavorite = { it.isFavorite },
+                    name = { it.fullName }
+                )
 
                 trySend(GuardedResult.Success(guarded))
             }
@@ -282,7 +281,7 @@ class GuardiansRepository(
     }
 
     private companion object {
-        const val FAVORITES_PREFS_NAME = "luma_guardian_favorites"
-        const val KEY_FAVORITES = "favorites"
+        const val FIELD_FAVORITE_FOR_WALKER = "isFavoriteForWalker"
+        const val FIELD_FAVORITE_FOR_GUARDIAN = "isFavoriteForGuardian"
     }
 }

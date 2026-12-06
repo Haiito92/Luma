@@ -49,22 +49,12 @@ class GuardiansViewModel(
 
     private val _sosWalks = MutableStateFlow<List<SosWalk>>(emptyList())
     private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
+    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
+
     private val _guarded = MutableStateFlow<List<Guarded>>(emptyList())
 
-    val guardians: StateFlow<List<Guardian>> =
-        combine(_guardians, guardiansRepository.favoriteEntries) { list, favs ->
-            val mapped = list.map { guardian ->
-                guardian.copy(isFavorite = guardiansRepository.isFavorite(guardian.linkId, favs))
-            }
-            sortWithFavoritesFirst(mapped, { it.isFavorite }, { it.fullName })
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            emptyList()
-        )
-
     val guarded: StateFlow<List<GuardedUiItemState>> =
-        combine(_guarded, _sosWalks, guardiansRepository.favoriteEntries) { guardedPeople, sosWalks, favs ->
+        combine(_guarded, _sosWalks) { guardedPeople, sosWalks ->
             val mapped = guardedPeople.map { person ->
                 val sosWalk = sosWalks.firstOrNull { it.walkerId == person.walkerId }
                 GuardedUiItemState(
@@ -72,7 +62,7 @@ class GuardiansViewModel(
                     fullName = person.fullName,
                     linkId = person.linkId,
                     sosWalkId = sosWalk?.walkId,
-                    isFavorite = guardiansRepository.isFavorite(person.linkId, favs)
+                    isFavorite = person.isFavorite
                 )
             }
             sortWithFavoritesFirst(mapped, { it.isFavorite }, { it.fullName })
@@ -189,7 +179,20 @@ class GuardiansViewModel(
     }
 
     fun onToggleFavorite(linkId: String) {
-        guardiansRepository.toggleFavorite(linkId)
+        val isWalkerSide = _state.value.selectedTab == GuardiansTab.Guardians
+        val currentFavorite = if (isWalkerSide) {
+            _guardians.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
+        } else {
+            _guarded.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
+        }
+
+        viewModelScope.launch {
+            guardiansRepository.setFavorite(
+                linkId = linkId,
+                isWalkerSide = isWalkerSide,
+                isFavorite = !currentFavorite
+            )
+        }
     }
 
     fun onRemoveGuardian(linkId: String) {

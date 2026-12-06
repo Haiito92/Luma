@@ -11,10 +11,10 @@ class LumaLogicTest {
     @Test
     fun sortWithFavoritesFirst_pinsFavoritesAndSortsAlphabetically() {
         val items = listOf(
-            Guardian(fullName = "charlie", linkId = "1", isFavorite = false),
-            Guardian(fullName = "Zoe", linkId = "2", isFavorite = true),
-            Guardian(fullName = "Alice", linkId = "3", isFavorite = false),
-            Guardian(fullName = "bob", linkId = "4", isFavorite = true)
+            Guardian(fullName = "charlie", id = "u1", linkId = "1", isFavorite = false),
+            Guardian(fullName = "Zoe", id = "u2", linkId = "2", isFavorite = true),
+            Guardian(fullName = "Alice", id = "u3", linkId = "3", isFavorite = false),
+            Guardian(fullName = "bob", id = "u4", linkId = "4", isFavorite = true)
         )
 
         val sorted = sortWithFavoritesFirst(items, { it.isFavorite }, { it.fullName })

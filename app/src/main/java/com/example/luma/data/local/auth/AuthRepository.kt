@@ -2,12 +2,21 @@ package com.example.luma.data.local.auth
 
 import android.app.Activity
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.tasks.await
+
+sealed interface DeleteAccountResult {
+    data object Success : DeleteAccountResult
+    data object RequiresRecentLogin : DeleteAccountResult
+    data object NotSignedIn : DeleteAccountResult
+    data class Failed(val message: String) : DeleteAccountResult
+}
 
 enum class OAuthProviderType(
     val providerId: String,
@@ -260,8 +269,35 @@ class AuthRepository (
         auth.signOut()
     }
 
-    fun deleteCurrentAccount() {
+    suspend fun deleteCurrentAccount(): DeleteAccountResult {
+        val firebaseUser = auth.currentUser ?: return DeleteAccountResult.NotSignedIn
+        val uid = firebaseUser.uid
 
+        return try {
+            val linksCollection = db.collection("links")
+            val walkerLinks = linksCollection.whereEqualTo("walkerId", uid).get().await()
+            val guardianLinks = linksCollection.whereEqualTo("guardianId", uid).get().await()
+
+            val batch = db.batch()
+            val deletedLinkIds = HashSet<String>()
+            (walkerLinks.documents + guardianLinks.documents).forEach { doc ->
+                if (deletedLinkIds.add(doc.id)) {
+                    batch.delete(doc.reference)
+                }
+            }
+            batch.delete(usersCollection.document(uid))
+            batch.commit().await()
+
+            firebaseUser.delete().await()
+
+            _currentUser.value = null
+            _authState.value = AuthState.Unauthenticated
+            DeleteAccountResult.Success
+        } catch (e: FirebaseAuthRecentLoginRequiredException) {
+            DeleteAccountResult.RequiresRecentLogin
+        } catch (e: Exception) {
+            DeleteAccountResult.Failed(e.message ?: "Failed to delete account.")
+        }
     }
 
     private fun com.google.firebase.firestore.DocumentSnapshot.toLumaUser(
