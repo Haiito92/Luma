@@ -24,21 +24,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.luma.data.local.LatLng
+import com.example.luma.data.local.location.LatLng
 import com.example.luma.data.local.Place
-import com.example.luma.data.local.UserLocation
+import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.walk.WalkService
 import com.example.luma.ui.app.LumaAppPreviewScaffold
 import com.example.luma.ui.theme.LumaTheme
-import java.time.LocalTime
 import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.ui.map.components.ActiveWalkContent
 import com.example.luma.ui.map.components.LumaMap
 import com.example.luma.ui.map.components.PlanningWalkContent
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 
 @Composable
@@ -46,6 +43,7 @@ fun MapScreen(mapViewModel: MapViewModel){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
+    val heading by mapViewModel.heading.collectAsStateWithLifecycle()
     val guardiansResult by mapViewModel.guardiansResult.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -89,15 +87,23 @@ fun MapScreen(mapViewModel: MapViewModel){
         else permissionLauncher.launch(permissions)
     }
 
-    LaunchedEffect(state is MapUiState.WalkInProgress) {
-        if(state is MapUiState.WalkInProgress){
+    val isWalkInProgress = state is MapUiState.WalkInProgress
+    LaunchedEffect(isWalkInProgress) {
+        if(isWalkInProgress){
             ContextCompat.startForegroundService(context, Intent(context, WalkService::class.java))
+
+            mapViewModel.startHeadingUpdates()
+        }
+        else{
+            mapViewModel.stopHeadingUpdates()
+
         }
     }
 
     MapContent(
         state,
         userLocation,
+        heading,
         guardiansResult,
         mapViewModel::onQueryChange,
         mapViewModel::onMatchSelected,
@@ -113,6 +119,7 @@ fun MapScreen(mapViewModel: MapViewModel){
 fun MapContent(
     state: MapUiState,
     userLocation: UserLocation?,
+    heading: Float?,
     guardiansResult: GuardiansResult,
     onQueryChange: (String) -> Unit,
     onMatchSelected: (Place) -> Unit,
@@ -127,7 +134,8 @@ fun MapContent(
     LumaMap(
         route = state.routeOrNull(),
         destination = state.destinationOrNull(),
-        userLocation = userLocation
+        userLocation = userLocation,
+        heading = heading
     ) { mapState ->
 
         AnimatedContent(
@@ -177,6 +185,7 @@ fun MapScreenPreview(){
                 MapUiState.SelectingDestination("", listOf(Place("Home", LatLng(0.0, 0.0)), Place("Gym",
                     LatLng(0.0 ,0.0)))),
                 UserLocation(LatLng(0.0,0.0), 0.0f),
+                0.0f,
                 GuardiansResult.NotSignIn,
                 {},
                 {},

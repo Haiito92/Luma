@@ -3,26 +3,24 @@ package com.example.luma.ui.map
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.luma.data.local.LocationRepository
+import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.RouteResult
 import com.example.luma.data.local.SearchResult
 import com.example.luma.data.local.walk.StartWalkResult
-import com.example.luma.data.local.UserLocation
-import com.example.luma.data.local.auth.AuthRepository
+import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.guardian.GuardiansResult
+import com.example.luma.data.local.heading.HeadingRepository
 import com.example.luma.data.local.walk.SosResult
-import com.example.luma.data.local.walk.Walk
 import com.example.luma.data.local.walk.WalkRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -32,11 +30,13 @@ import kotlin.time.Duration.Companion.milliseconds
 class MapViewModel(
     private val mapRepository: MapRepository,
     private val locationRepository: LocationRepository,
+    private val headingRepository: HeadingRepository,
     private val walkRepository: WalkRepository,
     private val guardiansRepository: GuardiansRepository
 ) : ViewModel() {
 
     val userLocation: StateFlow<UserLocation?> = locationRepository.userLocation
+    val heading: StateFlow<Float?> = headingRepository.heading
 
     private val _selectionState = MutableStateFlow<MapUiState>(MapUiState.SelectingDestination("", listOf()))
 
@@ -63,6 +63,11 @@ class MapViewModel(
     private var searchJob: Job? = null
 
     private var routeJob: Job? = null
+
+    override fun onCleared() {
+        headingRepository.stopListening()
+        super.onCleared()
+    }
 
     fun onQueryChange(newQuery: String){
         // We do a first update for the text to not lag
@@ -184,5 +189,14 @@ class MapViewModel(
 
     fun onDismissConfirmation(){
         _walkConfirmation.value = WalkConfirmationDialogType.None
+    }
+
+    fun startHeadingUpdates() {
+        headingRepository.startListening()
+    }
+
+    fun stopHeadingUpdates() {
+        headingRepository.stopListening()
+
     }
 }

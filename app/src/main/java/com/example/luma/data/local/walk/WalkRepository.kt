@@ -2,13 +2,15 @@ package com.example.luma.data.local.walk
 
 import android.os.SystemClock
 import android.util.Log
+import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.auth.AuthRepository
-import com.example.luma.data.local.LatLng
-import com.example.luma.data.local.LocationRepository
+import com.example.luma.data.local.location.LatLng
+import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.Route
+import com.example.luma.data.local.RouteResult
 import com.example.luma.data.local.RouteStep
-import com.example.luma.data.local.distanceMeters
+import com.example.luma.data.local.location.distanceMeters
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.remote.osmr.OsmrApi
@@ -35,11 +37,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlin.collections.map
 
 class WalkRepository(
     private val authRepository: AuthRepository,
     private val locationRepository: LocationRepository,
     private val guardiansRepository: GuardiansRepository,
+    private val mapRepository: MapRepository,
     private val appScope: CoroutineScope,
     private val db: FirebaseFirestore,
     private val osmrApi: OsmrApi
@@ -173,22 +177,46 @@ class WalkRepository(
                     )
 
 
-                    val walkRef = walks.document(walkId).get().await()
+                    var walkRef = walks.document(walkId).get().await()
 
-                    val destinationLocation = walkRef.getGeoPoint("destinationLocation")
-                    val coordinates = "${position.longitude},${position.latitude};${destinationLocation?.longitude ?: 0},${destinationLocation?.latitude ?: 0}"
-
-                    val response = osmrApi.route(coordinates)
-                    val best = response.routes.firstOrNull()
-
-                    if(best != null){
-                        walks.document(walkId).update(
-                            mapOf(
-                                "distance" to best.distance,
-                                "duration" to best.duration,
-                            )
+                    val destinationLocation = walkRef.getGeoPoint("destinationLocation").let {
+                        LatLng(
+                            latitude = it?.latitude ?: 0.0,
+                            longitude = it?.longitude ?: 0.0
                         )
                     }
+
+                    val routeResult = mapRepository.route(location.latLng, destinationLocation)
+
+                    if(routeResult !is RouteResult.Success) return@collect
+
+
+                    val route = routeResult.route
+
+                    walks.document(walkId).update(
+                        mapOf(
+                            "distance" to route.distanceMeters,
+                            "duration" to route.durationSeconds,
+                            "points" to route.points.map { point ->
+                                GeoPoint(point.latitude, point.longitude)
+                            },
+                            "steps" to route.steps.map { step ->
+                                mapOf(
+                                    "distanceMeters" to step.distanceMeters,
+                                    "durationSeconds" to step.durationSeconds,
+                                    "streetName" to step.streetName,
+                                    "maneuverType" to step.maneuverType,
+                                    "maneuverModifier" to (step.maneuverModifier ?: ""),
+                                    "location" to GeoPoint(
+                                        step.location.latitude,
+                                        step.location.longitude
+                                    )
+                                )
+                            }
+                        )
+                    ).await()
+
+                    walkRef = walks.document(walkId).get().await()
 
                     _activeWalk.update { walkFromDocument(walkRef) }
                 }

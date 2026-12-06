@@ -1,4 +1,4 @@
-package com.example.luma.data.local
+package com.example.luma.data.local.location
 
 import kotlin.math.asin
 import kotlin.math.cos

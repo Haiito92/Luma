@@ -3,10 +3,11 @@ package com.example.luma.data
 import android.content.Context
 import com.example.luma.data.local.auth.AuthRepository
 import com.example.luma.data.local.guardian.GuardiansRepository
-import com.example.luma.data.local.LocationRepository
+import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.SettingsRepository
 import com.example.luma.data.local.auth.AuthState
+import com.example.luma.data.local.heading.HeadingRepository
 import com.example.luma.data.local.walk.WalkRepository
 import com.example.luma.data.remote.messaging.FcmRepository
 import com.example.luma.data.remote.messaging.FcmResult
@@ -80,13 +81,15 @@ class AppContainer(context: Context) {
 
     val locationRepository by lazy { LocationRepository(context.applicationContext, appScope) }
 
+    val headingRepository by lazy { HeadingRepository(context.applicationContext) }
+
     val mapRepository by lazy { MapRepository(photonApi, osmrApi, locationRepository) }
 
     val authRepository by lazy {  AuthRepository(db, auth) }
 
     val guardiansRepository by lazy { GuardiansRepository(db, authRepository, appScope) }
 
-    val walkRepository by lazy {  WalkRepository(authRepository, locationRepository, guardiansRepository, appScope, db, osmrApi) }
+    val walkRepository by lazy {  WalkRepository(authRepository, locationRepository, guardiansRepository, mapRepository, appScope, db, osmrApi) }
 
     val settingsRepository by lazy { SettingsRepository() }
 

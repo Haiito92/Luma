@@ -1,4 +1,4 @@
-package com.example.luma.data.local
+package com.example.luma.data.local.location
 
 import android.Manifest
 import android.content.Context

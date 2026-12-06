@@ -2,16 +2,20 @@ package com.example.luma.data.local
 
 import android.location.Location
 import android.util.Log
+import com.example.luma.data.local.location.LatLng
+import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.remote.osmr.OsmrApi
 import com.example.luma.data.remote.photon.PhotonApi
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
-import kotlin.io.path.fileVisitor
 
 
-class MapRepository(private val photonApi: PhotonApi, private val osmrApi: OsmrApi, private val locationRepository: LocationRepository) {
+class MapRepository(
+    private val photonApi: PhotonApi,
+    private val osmrApi: OsmrApi,
+    private val locationRepository: LocationRepository)
+{
 
     fun isSearchable(query: String): Boolean = query.trim().length >= 1
 
@@ -30,7 +34,10 @@ class MapRepository(private val photonApi: PhotonApi, private val osmrApi: OsmrA
 
                 Place(
                     name = label,
-                    latLng = LatLng(feature.geometry.coordinates[1], feature.geometry.coordinates[0])
+                    latLng = LatLng(
+                        feature.geometry.coordinates[1],
+                        feature.geometry.coordinates[0]
+                    )
                 )
             }
 
@@ -91,7 +98,12 @@ class MapRepository(private val photonApi: PhotonApi, private val osmrApi: OsmrA
             }
 
             return RouteResult.Success(Route(
-                points = best.geometry.coordinates.map { LatLng(latitude = it[1], longitude = it[0] )},
+                points = best.geometry.coordinates.map {
+                    LatLng(
+                        latitude = it[1],
+                        longitude = it[0]
+                    )
+                },
                 distanceMeters = best.distance,
                 durationSeconds = best.duration,
                 steps = steps
