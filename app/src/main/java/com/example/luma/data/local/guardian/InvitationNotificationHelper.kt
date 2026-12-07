@@ -96,7 +96,7 @@ class InvitationNotificationHelper(private val context: Context) {
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Guardian Invitations",
-            NotificationManager.IMPORTANCE_DEFAULT
+            NotificationManager.IMPORTANCE_HIGH
         )
         appContext.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }
@@ -125,7 +125,7 @@ class InvitationNotificationHelper(private val context: Context) {
             .setContentTitle(alert.title)
             .setContentText(alert.message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -134,7 +134,7 @@ class InvitationNotificationHelper(private val context: Context) {
     }
 
     companion object {
-        const val CHANNEL_ID = "guardian_invitations"
+        const val CHANNEL_ID = "guardian_invitations_high"
         const val ACTION_OPEN_GUARDIANS = "com.example.luma.ACTION_OPEN_GUARDIANS"
         private const val PREFS_NAME = "luma_invitation_notifications"
         private const val KEY_NOTIFIED_IDS = "notified_ids"
