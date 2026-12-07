@@ -14,6 +14,8 @@ import com.example.luma.data.local.auth.AuthRepository
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.guardian.GuardiansResult
+import com.example.luma.data.local.guardian.InvitationAlert
+import com.example.luma.data.local.guardian.PendingRequestsResult
 import com.example.luma.data.local.walk.SosResult
 import com.example.luma.data.local.walk.Walk
 import com.example.luma.data.local.walk.WalkRepository
@@ -46,6 +48,11 @@ class MapViewModel(
 
     private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
     val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
+
+    private val _pendingInvitationsCount = MutableStateFlow(0)
+    val pendingInvitationsCount: StateFlow<Int> = _pendingInvitationsCount.asStateFlow()
+
+    val invitationAlert: StateFlow<InvitationAlert?> = guardiansRepository.latestInvitationAlert
 
     val state: StateFlow<MapUiState> = combine(
         _selectionState,
@@ -83,6 +90,24 @@ class MapViewModel(
                 }
             }
         }
+
+        viewModelScope.launch {
+            guardiansRepository.pendingRequestsUpdates().collect { result ->
+                when (result) {
+                    is PendingRequestsResult.Success -> {
+                        _pendingInvitationsCount.value = result.requests.size
+                    }
+                    is PendingRequestsResult.NotSignIn -> {
+                        _pendingInvitationsCount.value = 0
+                    }
+                    is PendingRequestsResult.Failed -> Unit
+                }
+            }
+        }
+    }
+
+    fun onDismissInvitationAlert() {
+        guardiansRepository.dismissInvitationAlert()
     }
 
     fun onLocationPermissionResult(granted: Boolean) {

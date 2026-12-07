@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Sos
 import androidx.compose.material.icons.filled.Straight
 import androidx.compose.material.icons.filled.TurnLeft
@@ -39,6 +41,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -96,15 +99,20 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.style.TextAlign
 import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.guardian.Guardian
+import com.example.luma.data.local.guardian.InvitationAlert
 import java.util.Locale
 
 
 @Composable
-fun MapScreen(mapViewModel: MapViewModel){
+fun MapScreen(
+    mapViewModel: MapViewModel,
+    onOpenGuardians: () -> Unit = {}
+){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
     val guardians by mapViewModel.guardians.collectAsStateWithLifecycle()
+    val invitationAlert by mapViewModel.invitationAlert.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
 
@@ -164,7 +172,10 @@ fun MapScreen(mapViewModel: MapViewModel){
         mapViewModel::onDismissConfirmation,
         mapViewModel::onSosSent,
         mapViewModel::onWalkCanceled,
-        mapViewModel::onWalkFinished)
+        mapViewModel::onWalkFinished,
+        invitationAlert,
+        mapViewModel::onDismissInvitationAlert,
+        onOpenGuardians)
 }
 
 @Composable
@@ -179,7 +190,10 @@ fun MapContent(
     onDismissConfirmation: () -> Unit,
     onSosSent: () -> Unit,
     onWalkCanceled: () -> Unit,
-    onWalkFinished: () -> Unit
+    onWalkFinished: () -> Unit,
+    invitationAlert: InvitationAlert? = null,
+    onDismissInvitationAlert: () -> Unit = {},
+    onOpenGuardians: () -> Unit = {}
 ){
     val mapLibreState =
         rememberMapState(baseStyle = BaseStyle.Uri("https://tiles.openfreemap.org/styles/liberty")
@@ -245,29 +259,47 @@ fun MapContent(
 
     var showSelectGuardiansDialog by rememberSaveable { mutableStateOf(false) }
 
-    MaplibreMap(state = mapLibreState,  modifier = Modifier
-        .fillMaxWidth()
-        .fillMaxHeight(),
-    ){
-        when(state){
-            is MapUiState.SelectingDestination -> {
-                DestinationSelection(
-                    state,
-                    mapLibreState,
-                    onQueryChange,
-                    onMatchSelected,
-                    { showSelectGuardiansDialog = true})
+    Box(modifier = Modifier.fillMaxSize()) {
+        MaplibreMap(
+            state = mapLibreState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(),
+        ) {
+            when (state) {
+                is MapUiState.SelectingDestination -> {
+                    DestinationSelection(
+                        state,
+                        mapLibreState,
+                        onQueryChange,
+                        onMatchSelected,
+                        { showSelectGuardiansDialog = true })
+                }
+                is MapUiState.WalkInProgress -> {
+                    CurrentWalk(
+                        state,
+                        onRequestConfirmation,
+                        onDismissConfirmation,
+                        onSosSent,
+                        onWalkCanceled,
+                        onWalkFinished
+                    )
+                }
             }
-            is MapUiState.WalkInProgress -> {
-                CurrentWalk(
-                    state,
-                    onRequestConfirmation,
-                    onDismissConfirmation,
-                    onSosSent,
-                    onWalkCanceled,
-                    onWalkFinished
-                )
-            }
+        }
+
+        if (invitationAlert != null) {
+            InvitationBannerCard(
+                alert = invitationAlert,
+                onView = {
+                    onDismissInvitationAlert()
+                    onOpenGuardians()
+                },
+                onDismiss = onDismissInvitationAlert,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp)
+            )
         }
     }
 
@@ -675,6 +707,58 @@ fun CurrentWalkAlertDialog(
         },
 
     )
+}
+
+@Composable
+private fun InvitationBannerCard(
+    alert: InvitationAlert,
+    onView: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Notifications,
+                contentDescription = alert.invitationType,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = alert.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = alert.message,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            TextButton(onClick = onView) {
+                Text("View")
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Dismiss"
+                )
+            }
+        }
+    }
 }
 
 @Preview

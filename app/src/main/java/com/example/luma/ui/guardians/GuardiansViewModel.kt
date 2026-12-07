@@ -178,19 +178,42 @@ class GuardiansViewModel(
         _state.update { it.copy(isPendingRequestsDialogOpen = false) }
     }
 
-    fun onToggleFavorite(linkId: String) {
-        val isWalkerSide = _state.value.selectedTab == GuardiansTab.Guardians
-        val currentFavorite = if (isWalkerSide) {
-            _guardians.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
-        } else {
-            _guarded.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
+    fun onSetGuardianFavorite(linkId: String, isFavorite: Boolean) {
+        _guardians.update { current ->
+            sortWithFavoritesFirst(
+                items = current.map { guardian ->
+                    if (guardian.linkId == linkId) guardian.copy(isFavorite = isFavorite) else guardian
+                },
+                isFavorite = { it.isFavorite },
+                name = { it.fullName }
+            )
         }
 
         viewModelScope.launch {
             guardiansRepository.setFavorite(
                 linkId = linkId,
-                isWalkerSide = isWalkerSide,
-                isFavorite = !currentFavorite
+                isWalkerSide = true,
+                isFavorite = isFavorite
+            )
+        }
+    }
+
+    fun onSetGuardedFavorite(linkId: String, isFavorite: Boolean) {
+        _guarded.update { current ->
+            sortWithFavoritesFirst(
+                items = current.map { guardedPerson ->
+                    if (guardedPerson.linkId == linkId) guardedPerson.copy(isFavorite = isFavorite) else guardedPerson
+                },
+                isFavorite = { it.isFavorite },
+                name = { it.fullName }
+            )
+        }
+
+        viewModelScope.launch {
+            guardiansRepository.setFavorite(
+                linkId = linkId,
+                isWalkerSide = false,
+                isFavorite = isFavorite
             )
         }
     }

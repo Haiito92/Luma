@@ -1,6 +1,7 @@
 package com.example.luma.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -12,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.luma.data.LumaApplication
+import com.example.luma.data.local.ColorBlindnessMode
 
 private val lightScheme = lightColorScheme(
     primary = primaryLight,
@@ -253,30 +255,167 @@ val unspecified_scheme = ColorFamily(
     Color.Unspecified, Color.Unspecified, Color.Unspecified, Color.Unspecified
 )
 
+private val protanopiaLightScheme = lightScheme.copy(
+    primary = protanopiaPrimaryLight,
+    onPrimary = protanopiaOnPrimaryLight,
+    primaryContainer = protanopiaPrimaryContainerLight,
+    onPrimaryContainer = protanopiaOnPrimaryContainerLight,
+    secondary = protanopiaSecondaryLight,
+    onSecondary = protanopiaOnSecondaryLight,
+    secondaryContainer = protanopiaSecondaryContainerLight,
+    onSecondaryContainer = protanopiaOnSecondaryContainerLight,
+    tertiary = protanopiaTertiaryLight,
+    onTertiary = protanopiaOnTertiaryLight,
+    tertiaryContainer = protanopiaTertiaryContainerLight,
+    onTertiaryContainer = protanopiaOnTertiaryContainerLight,
+    error = protanopiaErrorLight,
+    onError = protanopiaOnErrorLight,
+    errorContainer = protanopiaErrorContainerLight,
+    onErrorContainer = protanopiaOnErrorContainerLight
+)
+
+private val protanopiaDarkScheme = darkScheme.copy(
+    primary = protanopiaPrimaryDark,
+    onPrimary = protanopiaOnPrimaryDark,
+    primaryContainer = protanopiaPrimaryContainerDark,
+    onPrimaryContainer = protanopiaOnPrimaryContainerDark,
+    secondary = protanopiaSecondaryDark,
+    onSecondary = protanopiaOnSecondaryDark,
+    secondaryContainer = protanopiaSecondaryContainerDark,
+    onSecondaryContainer = protanopiaOnSecondaryContainerDark,
+    tertiary = protanopiaTertiaryDark,
+    onTertiary = protanopiaOnTertiaryDark,
+    tertiaryContainer = protanopiaTertiaryContainerDark,
+    onTertiaryContainer = protanopiaOnTertiaryContainerDark,
+    error = protanopiaErrorDark,
+    onError = protanopiaOnErrorDark,
+    errorContainer = protanopiaErrorContainerDark,
+    onErrorContainer = protanopiaOnErrorContainerDark
+)
+
+private val deuteranopiaLightScheme = lightScheme.copy(
+    primary = deuteranopiaPrimaryLight,
+    onPrimary = deuteranopiaOnPrimaryLight,
+    primaryContainer = deuteranopiaPrimaryContainerLight,
+    onPrimaryContainer = deuteranopiaOnPrimaryContainerLight,
+    secondary = deuteranopiaSecondaryLight,
+    onSecondary = deuteranopiaOnSecondaryLight,
+    secondaryContainer = deuteranopiaSecondaryContainerLight,
+    onSecondaryContainer = deuteranopiaOnSecondaryContainerLight,
+    tertiary = deuteranopiaTertiaryLight,
+    onTertiary = deuteranopiaOnTertiaryLight,
+    tertiaryContainer = deuteranopiaTertiaryContainerLight,
+    onTertiaryContainer = deuteranopiaOnTertiaryContainerLight,
+    error = deuteranopiaErrorLight,
+    onError = deuteranopiaOnErrorLight,
+    errorContainer = deuteranopiaErrorContainerLight,
+    onErrorContainer = deuteranopiaOnErrorContainerLight
+)
+
+private val deuteranopiaDarkScheme = darkScheme.copy(
+    primary = deuteranopiaPrimaryDark,
+    onPrimary = deuteranopiaOnPrimaryDark,
+    primaryContainer = deuteranopiaPrimaryContainerDark,
+    onPrimaryContainer = deuteranopiaOnPrimaryContainerDark,
+    secondary = deuteranopiaSecondaryDark,
+    onSecondary = deuteranopiaOnSecondaryDark,
+    secondaryContainer = deuteranopiaSecondaryContainerDark,
+    onSecondaryContainer = deuteranopiaOnSecondaryContainerDark,
+    tertiary = deuteranopiaTertiaryDark,
+    onTertiary = deuteranopiaOnTertiaryDark,
+    tertiaryContainer = deuteranopiaTertiaryContainerDark,
+    onTertiaryContainer = deuteranopiaOnTertiaryContainerDark,
+    error = deuteranopiaErrorDark,
+    onError = deuteranopiaOnErrorDark,
+    errorContainer = deuteranopiaErrorContainerDark,
+    onErrorContainer = deuteranopiaOnErrorContainerDark
+)
+
+private val tritanopiaLightScheme = lightScheme.copy(
+    primary = tritanopiaPrimaryLight,
+    onPrimary = tritanopiaOnPrimaryLight,
+    primaryContainer = tritanopiaPrimaryContainerLight,
+    onPrimaryContainer = tritanopiaOnPrimaryContainerLight,
+    secondary = tritanopiaSecondaryLight,
+    onSecondary = tritanopiaOnSecondaryLight,
+    secondaryContainer = tritanopiaSecondaryContainerLight,
+    onSecondaryContainer = tritanopiaOnSecondaryContainerLight,
+    tertiary = tritanopiaTertiaryLight,
+    onTertiary = tritanopiaOnTertiaryLight,
+    tertiaryContainer = tritanopiaTertiaryContainerLight,
+    onTertiaryContainer = tritanopiaOnTertiaryContainerLight,
+    error = tritanopiaErrorLight,
+    onError = tritanopiaOnErrorLight,
+    errorContainer = tritanopiaErrorContainerLight,
+    onErrorContainer = tritanopiaOnErrorContainerLight
+)
+
+private val tritanopiaDarkScheme = darkScheme.copy(
+    primary = tritanopiaPrimaryDark,
+    onPrimary = tritanopiaOnPrimaryDark,
+    primaryContainer = tritanopiaPrimaryContainerDark,
+    onPrimaryContainer = tritanopiaOnPrimaryContainerDark,
+    secondary = tritanopiaSecondaryDark,
+    onSecondary = tritanopiaOnSecondaryDark,
+    secondaryContainer = tritanopiaSecondaryContainerDark,
+    onSecondaryContainer = tritanopiaOnSecondaryContainerDark,
+    tertiary = tritanopiaTertiaryDark,
+    onTertiary = tritanopiaOnTertiaryDark,
+    tertiaryContainer = tritanopiaTertiaryContainerDark,
+    onTertiaryContainer = tritanopiaOnTertiaryContainerDark,
+    error = tritanopiaErrorDark,
+    onError = tritanopiaOnErrorDark,
+    errorContainer = tritanopiaErrorContainerDark,
+    onErrorContainer = tritanopiaOnErrorContainerDark
+)
+
+internal fun resolveColorScheme(
+    mode: ColorBlindnessMode,
+    darkTheme: Boolean,
+    dynamicScheme: ColorScheme? = null
+): ColorScheme = when (mode) {
+    ColorBlindnessMode.Protanopia -> if (darkTheme) protanopiaDarkScheme else protanopiaLightScheme
+    ColorBlindnessMode.Deuteranopia -> if (darkTheme) deuteranopiaDarkScheme else deuteranopiaLightScheme
+    ColorBlindnessMode.Tritanopia -> if (darkTheme) tritanopiaDarkScheme else tritanopiaLightScheme
+    ColorBlindnessMode.None -> dynamicScheme ?: if (darkTheme) darkScheme else lightScheme
+}
+
 @Composable
 fun LumaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable() () -> Unit
 ) {
   val context = LocalContext.current
-  val settingsNightMode = (context.applicationContext as? LumaApplication)
+  val settingsRepository = (context.applicationContext as? LumaApplication)
       ?.container
       ?.settingsRepository
+  val settingsNightMode = settingsRepository
       ?.nightMode
       ?.collectAsStateWithLifecycle()
       ?.value
+  val selectedColorBlindness = settingsRepository
+      ?.selectedColorBlindness
+      ?.collectAsStateWithLifecycle()
+      ?.value
   val effectiveDarkTheme = settingsNightMode ?: darkTheme
+  val colorBlindnessMode = ColorBlindnessMode.fromLabel(selectedColorBlindness)
 
-  val colorScheme = when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-          if (effectiveDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-      
-      effectiveDarkTheme -> darkScheme
-      else -> lightScheme
+  val dynamicScheme = if (
+      colorBlindnessMode == ColorBlindnessMode.None &&
+      dynamicColor &&
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+  ) {
+      if (effectiveDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+  } else {
+      null
   }
+
+  val colorScheme = resolveColorScheme(
+      mode = colorBlindnessMode,
+      darkTheme = effectiveDarkTheme,
+      dynamicScheme = dynamicScheme
+  )
 
   MaterialTheme(
     colorScheme = colorScheme,
