@@ -1,5 +1,7 @@
 package com.example.luma.data.local
 
+import com.example.luma.data.local.location.LatLng
+
 data class Route(
     val points: List<LatLng>, // path
     val distanceMeters: Double,

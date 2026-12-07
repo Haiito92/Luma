@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -52,15 +54,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.luma.data.local.guardian.Guardian
+import com.example.luma.R
 import com.example.luma.data.local.guardian.GuardianRequest
+import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.ui.app.LumaAppPreviewScaffold
 import com.example.luma.ui.components.LumaTextField
 import com.example.luma.ui.theme.LumaTheme
@@ -72,13 +75,13 @@ fun GuardiansScreen(
     viewModel: GuardiansViewModel = viewModel(factory = GuardiansViewModelFactory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val guardians by viewModel.guardians.collectAsStateWithLifecycle()
+    val guardiansResult by viewModel.guardiansResult.collectAsStateWithLifecycle()
     val guarded by viewModel.guarded.collectAsStateWithLifecycle()
     val pendingRequests by viewModel.pendingRequests.collectAsStateWithLifecycle()
 
     GuardiansContent(
         state = state,
-        guardians = guardians,
+        guardiansResult = guardiansResult,
         guardeds = guarded,
         pendingRequests = pendingRequests,
         onGuardiansTabClick = { viewModel.onTabSelected(GuardiansTab.Guardians) },
@@ -90,8 +93,7 @@ fun GuardiansScreen(
         onDismissPendingRequests = viewModel::onDismissPendingRequests,
         onAcceptGuardianRequest = viewModel::onAcceptGuardianRequest,
         onDeclineGuardianRequest = viewModel::onDeclineGuardianRequest,
-        onSetGuardianFavorite = viewModel::onSetGuardianFavorite,
-        onSetGuardedFavorite = viewModel::onSetGuardedFavorite,
+        onToggleFavorite = viewModel::onToggleFavorite,
         onRemoveContact = viewModel::onRemoveGuardian,
         onViewSos = onViewSos
     )
@@ -100,7 +102,7 @@ fun GuardiansScreen(
 @Composable
 fun GuardiansContent(
     state: GuardiansUiState = GuardiansUiState(),
-    guardians: List<Guardian> = emptyList(),
+    guardiansResult: GuardiansResult = GuardiansResult.NotSignIn,
     guardeds: List<GuardedUiItemState> = emptyList(),
     pendingRequests: List<GuardianRequest> = emptyList(),
     onGuardiansTabClick: () -> Unit = {},
@@ -112,8 +114,7 @@ fun GuardiansContent(
     onDismissPendingRequests: () -> Unit = {},
     onAcceptGuardianRequest: (String) -> Unit = {},
     onDeclineGuardianRequest: (String) -> Unit = {},
-    onSetGuardianFavorite: (String, Boolean) -> Unit = { _, _ -> },
-    onSetGuardedFavorite: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleFavorite: (String) -> Unit = {},
     onRemoveContact: (String) -> Unit = {},
     onViewSos: (String) -> Unit = {}
 ) {
@@ -163,15 +164,15 @@ fun GuardiansContent(
             when (state.selectedTab) {
                 GuardiansTab.Guardians -> {
                     GuardiansList(
-                        guardians = guardians,
-                        onSetFavorite = onSetGuardianFavorite,
+                        guardiansResult = guardiansResult,
+                        onToggleFavorite = onToggleFavorite,
                         onRequestDelete = { linkId -> pendingDeleteLinkId = linkId }
                     )
                 }
                 GuardiansTab.Guarded -> {
                     GuardedList(
                         guardeds = guardeds,
-                        onSetFavorite = onSetGuardedFavorite,
+                        onToggleFavorite = onToggleFavorite,
                         onRequestDelete = { linkId -> pendingDeleteLinkId = linkId },
                         onViewSos = onViewSos
                     )
@@ -279,8 +280,8 @@ fun GuardedFloatingActionButton(
 
 @Composable
 fun GuardiansList(
-    guardians: List<Guardian>,
-    onSetFavorite: (String, Boolean) -> Unit,
+    guardiansResult: GuardiansResult,
+    onToggleFavorite: (String) -> Unit,
     onRequestDelete: (String) -> Unit
 ) {
     LazyColumn(
@@ -288,22 +289,40 @@ fun GuardiansList(
         contentPadding = PaddingValues(bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (guardians.isEmpty()) {
-            item(key = "empty_guardians") {
-                EmptyContactsCard(
-                    title = "No guardians yet",
-                    subtitle = "Tap + to invite a trusted person."
-                )
+
+        when(guardiansResult){
+            is GuardiansResult.Success -> {
+                val guardians = guardiansResult.guardians
+                items(guardians, key = { it.linkId }) { guardian ->
+                    SwipeToDeleteGuardianCard(
+                        name = guardian.fullName,
+                        isFavorite = guardian.isFavorite,
+                        onToggleFavorite = { onToggleFavorite(guardian.linkId) },
+                        onRequestDelete = { onRequestDelete(guardian.linkId) }
+                    )
+                }
             }
-        } else {
-            items(guardians, key = { it.linkId }) { guardian ->
-                SwipeToDeleteGuardianCard(
-                    name = guardian.fullName,
-                    roleLabel = "Trusted guardian",
-                    isFavorite = guardian.isFavorite,
-                    onToggleFavorite = { onSetFavorite(guardian.linkId, !guardian.isFavorite) },
-                    onRequestDelete = { onRequestDelete(guardian.linkId) }
-                )
+
+            is GuardiansResult.Failed -> {
+                item(){
+                    Text(
+                        text = "Failed to get guardians!",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            is GuardiansResult.NotSignIn -> {
+                item(){
+                    Text(
+                        text = "Can't view guardians: not signed in!",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
@@ -312,7 +331,7 @@ fun GuardiansList(
 @Composable
 fun GuardedList(
     guardeds: List<GuardedUiItemState>,
-    onSetFavorite: (String, Boolean) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onRequestDelete: (String) -> Unit,
     onViewSos: (String) -> Unit
 ) {
@@ -321,29 +340,25 @@ fun GuardedList(
         contentPadding = PaddingValues(bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (guardeds.isEmpty()) {
-            item(key = "empty_guarded") {
-                EmptyContactsCard(
-                    title = "No guarded contacts yet",
-                    subtitle = "Accepted invitations will appear here."
-                )
-            }
-        } else {
-            items(guardeds, key = { it.linkId }) { guarded ->
-                SwipeToDeleteGuardianCard(
-                    name = guarded.fullName,
-                    roleLabel = "Protected contact",
-                    isFavorite = guarded.isFavorite,
-                    hasActiveSos = guarded.hasActiveSos,
-                    onViewSos = if (guarded.hasActiveSos) {
-                        { onViewSos(guarded.sosWalkId!!) }
-                    } else {
-                        null
-                    },
-                    onToggleFavorite = { onSetFavorite(guarded.linkId, !guarded.isFavorite) },
-                    onRequestDelete = { onRequestDelete(guarded.linkId) }
-                )
-            }
+        items(guardeds, key = { it.linkId }) { guarded ->
+            SwipeToDeleteGuardianCard(
+                name = guarded.fullName,
+                isFavorite = guarded.isFavorite,
+                onToggleFavorite = { onToggleFavorite(guarded.linkId) },
+                onRequestDelete = { onRequestDelete(guarded.linkId) },
+                trailingAction = if (guarded.hasActiveSos) {
+                    {
+                        Button(
+                            onClick = { onViewSos(guarded.sosWalkId!!) },
+                            colors = ButtonDefaults.filledTonalButtonColors()
+                        ) {
+                            Text("SOS")
+                        }
+                    }
+                } else {
+                    null
+                }
+            )
         }
     }
 }
@@ -351,13 +366,11 @@ fun GuardedList(
 @Composable
 private fun SwipeToDeleteGuardianCard(
     name: String,
-    roleLabel: String,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onRequestDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    hasActiveSos: Boolean = false,
-    onViewSos: (() -> Unit)? = null
+    trailingAction: (@Composable () -> Unit)? = null
 ) {
     val dismissState = rememberSwipeToDismissBoxState()
     val coroutineScope = rememberCoroutineScope()
@@ -381,7 +394,7 @@ private fun SwipeToDeleteGuardianCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(if (isSwipingRight) MaterialTheme.colorScheme.error else Color.Transparent)
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterStart
@@ -396,14 +409,56 @@ private fun SwipeToDeleteGuardianCard(
             }
         }
     ) {
-        GuardianContactCard(
+        GuardianCard(
             name = name,
-            roleLabel = roleLabel,
             isFavorite = isFavorite,
-            hasActiveSos = hasActiveSos,
-            onViewSos = onViewSos,
-            onToggleFavorite = onToggleFavorite
+            onToggleFavorite = onToggleFavorite,
+            trailingAction = trailingAction
         )
+    }
+}
+
+@Composable
+fun GuardianCard(
+    name: String,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingAction: (@Composable () -> Unit)? = null
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.primary
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.LightGray)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            trailingAction?.invoke()
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    painter = painterResource(
+                        if (isFavorite) R.drawable.ic_star else R.drawable.ic_star_border
+                    ),
+                    contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                    tint = if (isFavorite) Color(0xFFFFD54F) else MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        }
     }
 }
 
@@ -513,28 +568,20 @@ private fun PendingRequestsDialog(
                                     Button(
                                         onClick = { onAccept(request.linkId) },
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        shape = RoundedCornerShape(12.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = "Accept",
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Accept",
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Accept")
                                     }
                                     OutlinedButton(
                                         onClick = { onDecline(request.linkId) },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(
                                             contentColor = MaterialTheme.colorScheme.error
                                         )
@@ -542,16 +589,10 @@ private fun PendingRequestsDialog(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Decline",
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Decline",
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Decline")
                                     }
                                 }
                             }

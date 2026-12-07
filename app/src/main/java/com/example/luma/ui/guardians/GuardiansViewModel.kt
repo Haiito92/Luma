@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,18 +45,55 @@ class GuardiansViewModel(
     private val _state = MutableStateFlow(GuardiansUiState())
     val state: StateFlow<GuardiansUiState> = _state.asStateFlow()
 
-    private val _pendingRequests = MutableStateFlow<List<GuardianRequest>>(emptyList())
-    val pendingRequests: StateFlow<List<GuardianRequest>> = _pendingRequests.asStateFlow()
+    val pendingRequests: StateFlow<List<GuardianRequest>> =
+        guardiansRepository.pendingRequestsResult
+            .map { result ->
+                when (result){
+                    is PendingRequestsResult.Success -> result.requests
+                    else -> emptyList()
+                }
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
 
-    private val _sosWalks = MutableStateFlow<List<SosWalk>>(emptyList())
-    private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
-    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
-
-    private val _guarded = MutableStateFlow<List<Guarded>>(emptyList())
+    val sosWalks: StateFlow<List<SosWalk>> =
+        walkRepository.sosWalksResult
+            .map { result ->
+                when(result){
+                    is SosWalksUpdateResult.Success -> result.sosWalks
+                    else -> emptyList()
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
+    val guardiansResult: StateFlow<GuardiansResult> = guardiansRepository.guardiansResult
+    val guardians: StateFlow<List<Guardian>> =
+        guardiansResult
+            .map { result ->
+                when (result) {
+                    is GuardiansResult.Success -> result.guardians
+                    else -> emptyList()
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
 
     val guarded: StateFlow<List<GuardedUiItemState>> =
-        combine(_guarded, _sosWalks) { guardedPeople, sosWalks ->
-            val mapped = guardedPeople.map { person ->
+        combine(guardiansRepository.guardedResult, sosWalks) { guardedResult, sosWalks ->
+
+            if(guardedResult !is GuardedResult.Success){
+                return@combine emptyList<GuardedUiItemState>()
+            }
+
+            val mapped = guardedResult.guarded.map { person ->
                 val sosWalk = sosWalks.firstOrNull { it.walkerId == person.walkerId }
                 GuardedUiItemState(
                     walkerId = person.walkerId,
@@ -71,40 +109,6 @@ class GuardiansViewModel(
             SharingStarted.WhileSubscribed(5_000),
             emptyList()
         )
-
-    init {
-        viewModelScope.launch {
-            guardiansRepository.guardiansUpdates().collect { result ->
-                if (result is GuardiansResult.Success) {
-                    _guardians.value = result.guardians
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            guardiansRepository.guardedUpdates().collect { result ->
-                if (result is GuardedResult.Success) {
-                    _guarded.value = result.guarded
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            guardiansRepository.pendingRequestsUpdates().collect { result ->
-                if (result is PendingRequestsResult.Success) {
-                    _pendingRequests.value = result.requests
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            walkRepository.sosWalksUpdates().collect { result ->
-                if (result is SosWalksUpdateResult.Success) {
-                    _sosWalks.value = result.sosWalks
-                }
-            }
-        }
-    }
 
     fun onTabSelected(tab: GuardiansTab) {
         _state.update { it.copy(selectedTab = tab) }
@@ -178,42 +182,20 @@ class GuardiansViewModel(
         _state.update { it.copy(isPendingRequestsDialogOpen = false) }
     }
 
-    fun onSetGuardianFavorite(linkId: String, isFavorite: Boolean) {
-        _guardians.update { current ->
-            sortWithFavoritesFirst(
-                items = current.map { guardian ->
-                    if (guardian.linkId == linkId) guardian.copy(isFavorite = isFavorite) else guardian
-                },
-                isFavorite = { it.isFavorite },
-                name = { it.fullName }
-            )
+    fun onToggleFavorite(linkId: String) {
+
+        val isWalkerSide = _state.value.selectedTab == GuardiansTab.Guardians
+        val currentFavorite = if (isWalkerSide) {
+            guardians.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
+        } else {
+            guarded.value.firstOrNull { it.linkId == linkId }?.isFavorite ?: false
         }
 
         viewModelScope.launch {
             guardiansRepository.setFavorite(
                 linkId = linkId,
-                isWalkerSide = true,
-                isFavorite = isFavorite
-            )
-        }
-    }
-
-    fun onSetGuardedFavorite(linkId: String, isFavorite: Boolean) {
-        _guarded.update { current ->
-            sortWithFavoritesFirst(
-                items = current.map { guardedPerson ->
-                    if (guardedPerson.linkId == linkId) guardedPerson.copy(isFavorite = isFavorite) else guardedPerson
-                },
-                isFavorite = { it.isFavorite },
-                name = { it.fullName }
-            )
-        }
-
-        viewModelScope.launch {
-            guardiansRepository.setFavorite(
-                linkId = linkId,
-                isWalkerSide = false,
-                isFavorite = isFavorite
+                isWalkerSide = isWalkerSide,
+                isFavorite = !currentFavorite
             )
         }
     }

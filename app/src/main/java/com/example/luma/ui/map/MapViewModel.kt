@@ -3,28 +3,24 @@ package com.example.luma.ui.map
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.luma.data.local.LocationRepository
+import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.RouteResult
 import com.example.luma.data.local.SearchResult
 import com.example.luma.data.local.walk.StartWalkResult
-import com.example.luma.data.local.UserLocation
-import com.example.luma.data.local.auth.AuthRepository
+import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.guardian.GuardiansResult
-import com.example.luma.data.local.guardian.InvitationAlert
-import com.example.luma.data.local.guardian.PendingRequestsResult
+import com.example.luma.data.local.heading.HeadingRepository
 import com.example.luma.data.local.walk.SosResult
-import com.example.luma.data.local.walk.Walk
 import com.example.luma.data.local.walk.WalkRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -34,25 +30,21 @@ import kotlin.time.Duration.Companion.milliseconds
 class MapViewModel(
     private val mapRepository: MapRepository,
     private val locationRepository: LocationRepository,
+    private val headingRepository: HeadingRepository,
     private val walkRepository: WalkRepository,
     private val guardiansRepository: GuardiansRepository
 ) : ViewModel() {
 
-    private val _userLocation = MutableStateFlow<UserLocation?>(null)
-    val userLocation: StateFlow<UserLocation?> = _userLocation.asStateFlow()
+    val userLocation: StateFlow<UserLocation?> = locationRepository.userLocation
+    val heading: StateFlow<Float?> = headingRepository.heading
 
     private val _selectionState = MutableStateFlow<MapUiState>(MapUiState.SelectingDestination("", listOf()))
 
     private val _walkConfirmation = MutableStateFlow<WalkConfirmationDialogType>(
         WalkConfirmationDialogType.None)
 
-    private val _guardians = MutableStateFlow<List<Guardian>>(emptyList())
-    val guardians: StateFlow<List<Guardian>> = _guardians.asStateFlow()
 
-    private val _pendingInvitationsCount = MutableStateFlow(0)
-    val pendingInvitationsCount: StateFlow<Int> = _pendingInvitationsCount.asStateFlow()
-
-    val invitationAlert: StateFlow<InvitationAlert?> = guardiansRepository.latestInvitationAlert
+    val guardiansResult: StateFlow<GuardiansResult> = guardiansRepository.guardiansResult
 
     val state: StateFlow<MapUiState> = combine(
         _selectionState,
@@ -68,55 +60,13 @@ class MapViewModel(
             ?: _selectionState.value
     )
 
-
-    private var locationJob: Job? = null
     private var searchJob: Job? = null
 
     private var routeJob: Job? = null
 
-    init {
-        viewModelScope.launch {
-            guardiansRepository.guardiansUpdates().collect { result ->
-                when(result){
-                    is GuardiansResult.Success -> {
-                        _guardians.value = result.guardians
-                    }
-                    is GuardiansResult.Failed -> {
-                        Log.d("MapViewModel", "Failed to find guardians.")
-                    }
-                    is GuardiansResult.NotSignIn -> {
-                        Log.d("MapViewModel", "Not signed in, can't find guardians.")
-                    }
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            guardiansRepository.pendingRequestsUpdates().collect { result ->
-                when (result) {
-                    is PendingRequestsResult.Success -> {
-                        _pendingInvitationsCount.value = result.requests.size
-                    }
-                    is PendingRequestsResult.NotSignIn -> {
-                        _pendingInvitationsCount.value = 0
-                    }
-                    is PendingRequestsResult.Failed -> Unit
-                }
-            }
-        }
-    }
-
-    fun onDismissInvitationAlert() {
-        guardiansRepository.dismissInvitationAlert()
-    }
-
-    fun onLocationPermissionResult(granted: Boolean) {
-        if (granted && locationJob == null) {
-            locationJob = viewModelScope.launch {
-                locationRepository.locationUpdates()
-                    .collect { position -> _userLocation.value = position }
-            }
-        }
+    override fun onCleared() {
+        headingRepository.stopListening()
+        super.onCleared()
     }
 
     fun onQueryChange(newQuery: String){
@@ -158,7 +108,7 @@ class MapViewModel(
     fun onMatchSelected(match: Place){
         routeJob?.cancel()
 
-        val currentUserLocation = _userLocation.value
+        val currentUserLocation = userLocation.value
 
         _selectionState.update { current ->
             if (current is MapUiState.SelectingDestination) {
@@ -239,5 +189,14 @@ class MapViewModel(
 
     fun onDismissConfirmation(){
         _walkConfirmation.value = WalkConfirmationDialogType.None
+    }
+
+    fun startHeadingUpdates() {
+        headingRepository.startListening()
+    }
+
+    fun stopHeadingUpdates() {
+        headingRepository.stopListening()
+
     }
 }

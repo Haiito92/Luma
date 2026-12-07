@@ -2,13 +2,15 @@ package com.example.luma.data.local.walk
 
 import android.os.SystemClock
 import android.util.Log
+import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.auth.AuthRepository
-import com.example.luma.data.local.LatLng
-import com.example.luma.data.local.LocationRepository
+import com.example.luma.data.local.location.LatLng
+import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.Route
+import com.example.luma.data.local.RouteResult
 import com.example.luma.data.local.RouteStep
-import com.example.luma.data.local.distanceMeters
+import com.example.luma.data.local.location.distanceMeters
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.remote.osmr.OsmrApi
@@ -18,6 +20,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.GeoPoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -33,11 +37,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlin.collections.map
 
 class WalkRepository(
     private val authRepository: AuthRepository,
     private val locationRepository: LocationRepository,
     private val guardiansRepository: GuardiansRepository,
+    private val mapRepository: MapRepository,
     private val appScope: CoroutineScope,
     private val db: FirebaseFirestore,
     private val osmrApi: OsmrApi
@@ -48,6 +54,9 @@ class WalkRepository(
     private val _activeWalk = MutableStateFlow<Walk?>(null)
     val activeWalk : StateFlow<Walk?> = _activeWalk.asStateFlow()
 
+    private val _sosWalksResult = MutableStateFlow<SosWalksUpdateResult>(SosWalksUpdateResult.NotSignedIn)
+    val sosWalksResult: StateFlow<SosWalksUpdateResult> = _sosWalksResult.asStateFlow()
+
     val walkActive : StateFlow<Boolean> = activeWalk
         .map { it != null }
         .stateIn(
@@ -57,6 +66,14 @@ class WalkRepository(
         )
 
     private var publishJob: Job? = null
+
+    init {
+        appScope.launch {
+            sosWalksUpdates().collect {
+                _sosWalksResult.value = it
+            }
+        }
+    }
 
     suspend fun recoverActiveWalk(){
         val me = authRepository.currentUser.value ?: return
@@ -142,7 +159,7 @@ class WalkRepository(
             var lastSentAt = 0L
             var lastSent: LatLng? = null
 
-            locationRepository.locationUpdates().collect { location ->
+            locationRepository.userLocation.filterNotNull().collect { location ->
                 val now = SystemClock.elapsedRealtime()
                 val elapsed = now - lastSentAt
                 val moved = lastSent?.let { it.distanceMeters(location.latLng) >= 10.0 } ?: true
@@ -158,26 +175,51 @@ class WalkRepository(
                             "positionAt" to FieldValue.serverTimestamp(),
                         )
                     )
-                }
 
-                val walkRef = walks.document(walkId).get().await()
 
-                val destinationLocation = walkRef.getGeoPoint("destinationLocation")
-                val coordinates = "${position.longitude},${position.latitude};${destinationLocation?.longitude ?: 0},${destinationLocation?.latitude ?: 0}"
+                    var walkRef = walks.document(walkId).get().await()
 
-                val response = osmrApi.route(coordinates)
-                val best = response.routes.firstOrNull()
+                    val destinationLocation = walkRef.getGeoPoint("destinationLocation").let {
+                        LatLng(
+                            latitude = it?.latitude ?: 0.0,
+                            longitude = it?.longitude ?: 0.0
+                        )
+                    }
 
-                if(best != null){
+                    val routeResult = mapRepository.route(location.latLng, destinationLocation)
+
+                    if(routeResult !is RouteResult.Success) return@collect
+
+
+                    val route = routeResult.route
+
                     walks.document(walkId).update(
                         mapOf(
-                            "distance" to best.distance,
-                            "duration" to best.duration,
+                            "distance" to route.distanceMeters,
+                            "duration" to route.durationSeconds,
+                            "points" to route.points.map { point ->
+                                GeoPoint(point.latitude, point.longitude)
+                            },
+                            "steps" to route.steps.map { step ->
+                                mapOf(
+                                    "distanceMeters" to step.distanceMeters,
+                                    "durationSeconds" to step.durationSeconds,
+                                    "streetName" to step.streetName,
+                                    "maneuverType" to step.maneuverType,
+                                    "maneuverModifier" to (step.maneuverModifier ?: ""),
+                                    "location" to GeoPoint(
+                                        step.location.latitude,
+                                        step.location.longitude
+                                    )
+                                )
+                            }
                         )
-                    )
-                }
+                    ).await()
 
-                _activeWalk.update { walkFromDocument(walkRef) }
+                    walkRef = walks.document(walkId).get().await()
+
+                    _activeWalk.update { walkFromDocument(walkRef) }
+                }
             }
         }
     }
@@ -246,7 +288,8 @@ class WalkRepository(
         }
     }
 
-    fun sosWalksUpdates(): Flow<SosWalksUpdateResult> =
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun sosWalksUpdates(): Flow<SosWalksUpdateResult> =
         authRepository.currentUser.flatMapLatest { me ->
             if(me == null) {
                 flowOf(SosWalksUpdateResult.NotSignedIn)

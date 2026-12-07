@@ -21,7 +21,6 @@ sealed interface MapUiState{
         val matches: List<Place>,
         val selectedDestination: Place? = null,
         val routeStatus: RouteStatus = RouteStatus.Idle,
-        val selectedGuardians: MutableList<Guardian> = mutableListOf()
     ) : MapUiState {
         val readyRoute: Route? get() = (routeStatus as? RouteStatus.Ready)?.route
         val canConfirm: Boolean get() = selectedDestination != null && readyRoute != null
@@ -39,11 +38,9 @@ enum class WalkConfirmationDialogType{
     Finish
 }
 
-fun MapUiState.routeOrNull(): Route? {
-    return when (this){
-        is MapUiState.SelectingDestination -> (routeStatus as? RouteStatus.Ready)?.route
-        is MapUiState.WalkInProgress -> walk.route
-    }
+fun MapUiState.routeOrNull(): Route? = when (this) {
+    is MapUiState.SelectingDestination -> readyRoute
+    is MapUiState.WalkInProgress -> walk.route
 }
 
 fun MapUiState.destinationOrNull(): Place? = when (this) {

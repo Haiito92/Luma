@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
                 MapViewModel(
                     app.container.mapRepository,
                     app.container.locationRepository,
+                    app.container.headingRepository,
                     app.container.walkRepository,
                     app.container.guardiansRepository
                 )

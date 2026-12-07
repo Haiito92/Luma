@@ -3,10 +3,11 @@ package com.example.luma.data
 import android.content.Context
 import com.example.luma.data.local.auth.AuthRepository
 import com.example.luma.data.local.guardian.GuardiansRepository
-import com.example.luma.data.local.LocationRepository
+import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.local.MapRepository
 import com.example.luma.data.local.SettingsRepository
 import com.example.luma.data.local.auth.AuthState
+import com.example.luma.data.local.heading.HeadingRepository
 import com.example.luma.data.local.walk.WalkRepository
 import com.example.luma.data.remote.messaging.FcmRepository
 import com.example.luma.data.remote.messaging.FcmResult
@@ -28,55 +29,71 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 class AppContainer(context: Context) {
 
     // Scope to launch coroutine where there is no predifined scopes
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
 
-    private val db = FirebaseFirestore.getInstance()
-    private val auth = FirebaseAuth.getInstance()
+    private val db by lazy { FirebaseFirestore.getInstance() }
+    private val auth by lazy { FirebaseAuth.getInstance() }
 
-    private val messaging = FirebaseMessaging.getInstance()
+    private val messaging by lazy { FirebaseMessaging.getInstance() }
 
-    private val httpClient = OkHttpClient.Builder()
-        .addInterceptor { chain ->
-            chain.proceed(
-                chain.request().newBuilder()
-                    .header("User-Agent", "Luma/1.0 (student project; hannaantoine2002@gmail.com)")
-                    .build()
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header(
+                            "User-Agent",
+                            "Luma/1.0 (student project; hannaantoine2002@gmail.com)"
+                        )
+                        .build()
+                )
+            }
+            .build()
+    }
+
+
+    private val photonApi: PhotonApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://photon.komoot.io/")
+            .client(httpClient)
+            .addConverterFactory(
+                Json {
+                    ignoreUnknownKeys = true
+                }.asConverterFactory("application/json".toMediaType())
             )
-        }
-        .build()
+            .build()
+            .create(PhotonApi::class.java)
+    }
 
-    private val photonApi: PhotonApi = Retrofit.Builder()
-        .baseUrl("https://photon.komoot.io/")
-        .client(httpClient)
-        .addConverterFactory(
-            Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType())
-        )
-        .build()
-        .create(PhotonApi::class.java)
-
-    private val osmrApi: OsmrApi = Retrofit.Builder()
-        .baseUrl("https://routing.openstreetmap.de/")
-        .client(httpClient)
-        .addConverterFactory(
-            Json {ignoreUnknownKeys = true}.asConverterFactory("application/json".toMediaType())
-        )
-        .build()
-        .create(OsmrApi::class.java)
+    private val osmrApi: OsmrApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://routing.openstreetmap.de/")
+            .client(httpClient)
+            .addConverterFactory(
+                Json {
+                    ignoreUnknownKeys = true
+                }.asConverterFactory("application/json".toMediaType())
+            )
+            .build()
+            .create(OsmrApi::class.java)
+    }
 
 
-    val mapRepository = MapRepository(photonApi, osmrApi)
+    val locationRepository by lazy { LocationRepository(context.applicationContext, appScope) }
 
-    val locationRepository = LocationRepository(context.applicationContext)
+    val headingRepository by lazy { HeadingRepository(context.applicationContext) }
 
-    val authRepository = AuthRepository(db, auth)
+    val mapRepository by lazy { MapRepository(photonApi, osmrApi, locationRepository) }
 
-    val guardiansRepository = GuardiansRepository(db, authRepository, context.applicationContext)
+    val authRepository by lazy {  AuthRepository(db, auth) }
 
-    val walkRepository = WalkRepository(authRepository, locationRepository, guardiansRepository, appScope, db, osmrApi)
+    val guardiansRepository by lazy { GuardiansRepository(db, authRepository, appScope) }
 
-    val settingsRepository = SettingsRepository(context.applicationContext)
+    val walkRepository by lazy {  WalkRepository(authRepository, locationRepository, guardiansRepository, mapRepository, appScope, db, osmrApi) }
 
-    val fcmRepository = FcmRepository(authRepository, db, messaging)
+    val settingsRepository by lazy { SettingsRepository() }
+
+    val fcmRepository by lazy { FcmRepository(authRepository, db, messaging) }
 
     fun initialize(){
         appScope.launch {
