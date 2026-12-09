@@ -111,6 +111,7 @@ fun MapScreen(mapViewModel: MapViewModel){
         mapViewModel::onRequestConfirmation,
         mapViewModel::onDismissConfirmation,
         mapViewModel::onSosSent,
+        mapViewModel::onSosCancel,
         mapViewModel::onWalkCanceled,
         mapViewModel::onWalkFinished)
 }
@@ -127,6 +128,7 @@ fun MapContent(
     onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
     onDismissConfirmation: () -> Unit,
     onSosSent: () -> Unit,
+    onSosCancel: () -> Unit,
     onWalkCanceled: () -> Unit,
     onWalkFinished: () -> Unit
 ){
@@ -165,6 +167,7 @@ fun MapContent(
                         onRequestConfirmation,
                         onDismissConfirmation,
                         onSosSent,
+                        onSosCancel,
                         onWalkCanceled,
                         onWalkFinished
                     )
@@ -187,6 +190,7 @@ fun MapScreenPreview(){
                 UserLocation(LatLng(0.0,0.0), 0.0f),
                 0.0f,
                 GuardiansResult.NotSignIn,
+                {},
                 {},
                 {},
                 {},

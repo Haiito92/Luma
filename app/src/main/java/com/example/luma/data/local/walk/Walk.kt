@@ -8,5 +8,6 @@ data class Walk(
     val id: String,
     val destination: Place,
     val route: Route,
-    val walkerLocation: LatLng
+    val walkerLocation: LatLng,
+    val sosActive: Boolean
 )

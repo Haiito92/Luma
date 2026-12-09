@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.luma.data.LumaApplication
+import com.example.luma.data.local.walk.WalkService.Companion.WALK_ACTION_CANCEL_SOS
 import com.example.luma.data.local.walk.WalkService.Companion.WALK_ACTION_CANCEL_WALK
 import com.example.luma.data.local.walk.WalkService.Companion.WALK_ACTION_FINISH_WALK
 import com.example.luma.ui.app.LumaApp
@@ -63,6 +64,10 @@ class MainActivity : ComponentActivity() {
 
             WALK_ACTION_FINISH_WALK -> {
                 mapViewModel.onRequestConfirmation(WalkConfirmationDialogType.Finish)
+            }
+
+            WALK_ACTION_CANCEL_SOS -> {
+                mapViewModel.onRequestConfirmation(WalkConfirmationDialogType.CancelSos)
             }
         }
     }

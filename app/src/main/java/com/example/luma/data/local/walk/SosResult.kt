@@ -1,8 +1,15 @@
 package com.example.luma.data.local.walk
 
-interface SosResult {
-    data object Success : SosResult
-    data object AlreadySent : SosResult
-    data object NoActiveWalk : SosResult
-    data object Failed : SosResult
+sealed interface SendSosResult {
+    data object Success : SendSosResult
+    data object AlreadySent : SendSosResult
+    data object NoActiveWalk : SendSosResult
+    data object Failed : SendSosResult
+}
+
+sealed interface CancelSosResult {
+    data object Success : CancelSosResult
+    data object SosNotActive : CancelSosResult
+    data object NoActiveWalk : CancelSosResult
+    data object Failed : CancelSosResult
 }

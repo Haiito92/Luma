@@ -142,7 +142,7 @@ class WalkRepository(
                 )
             ).await()
 
-            val walk = Walk(walkRef.id, destination, route, route.points[0])
+            val walk = Walk(walkRef.id, destination, route, route.points[0], false)
             _activeWalk.value = walk
             startPublishing(walk.id)
             return StartWalkResult.Started(walk)
@@ -166,7 +166,7 @@ class WalkRepository(
 
 
                 val position = GeoPoint(location.latLng.latitude, location.latLng.longitude)
-                if((elapsed >= 15_000 && moved) || elapsed >= 60_000){
+                if((elapsed >= 5_000 && moved) || elapsed >= 60_000){
                     lastSentAt = now
                     lastSent = location.latLng
                     walks.document(walkId).update(
@@ -262,8 +262,8 @@ class WalkRepository(
         }
     }
 
-    suspend fun sendSos() : SosResult {
-        val walk = _activeWalk.value ?: return SosResult.NoActiveWalk
+    suspend fun sendSos() : SendSosResult {
+        val walk = _activeWalk.value ?: return SendSosResult.NoActiveWalk
 
         return try {
 
@@ -272,7 +272,8 @@ class WalkRepository(
                 .await()
 
             if (walkRef.getBoolean("sosActive") == true) {
-                return SosResult.AlreadySent
+                _activeWalk.update { it?.copy(sosActive = true) }
+                return SendSosResult.AlreadySent
             }
 
             walks.document(walk.id)
@@ -280,11 +281,42 @@ class WalkRepository(
                 "sosAt", FieldValue.serverTimestamp())
                 .await()
 
-            SosResult.Success
+            _activeWalk.update { it?.copy(sosActive = true) }
+
+            SendSosResult.Success
         }
         catch (e: FirebaseFirestoreException){
             Log.e("SOS", e.message, e)
-            SosResult.Failed
+            SendSosResult.Failed
+        }
+    }
+
+    suspend fun cancelSos() : CancelSosResult{
+        val walk = _activeWalk.value ?: return CancelSosResult.NoActiveWalk
+
+        return try {
+
+            val walkRef = walks.document(walk.id)
+                .get()
+                .await()
+
+            if (walkRef.getBoolean("sosActive") == false) {
+                _activeWalk.update { it?.copy(sosActive = false) }
+                return CancelSosResult.SosNotActive
+            }
+
+            walks.document(walk.id)
+                .update("sosActive", false,
+                    "sosAt", FieldValue.serverTimestamp())
+                .await()
+
+            _activeWalk.update { it?.copy(sosActive = false) }
+
+            CancelSosResult.Success
+        }
+        catch (e: FirebaseFirestoreException){
+            Log.e("SOS", e.message, e)
+            CancelSosResult.Failed
         }
     }
 
@@ -345,6 +377,8 @@ class WalkRepository(
     private fun walkFromDocument(walkDocSnapshot: DocumentSnapshot) : Walk{
         val name = walkDocSnapshot.get("destinationName") as String
         val location = walkDocSnapshot.get("destinationLocation") as GeoPoint
+        val sosActive = walkDocSnapshot.get("sosActive") as Boolean
+
 
         val pointsData = walkDocSnapshot.get("points") as List<GeoPoint>
         val distanceMeters = walkDocSnapshot.get("distance") as Double
@@ -384,7 +418,8 @@ class WalkRepository(
                 durationSeconds = durationSeconds,
                 steps = routeSteps
             ),
-            LatLng(position.latitude, position.longitude)
+            LatLng(position.latitude, position.longitude),
+            sosActive = sosActive
         )
     }
 }

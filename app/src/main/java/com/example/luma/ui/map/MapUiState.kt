@@ -35,7 +35,8 @@ sealed interface MapUiState{
 enum class WalkConfirmationDialogType{
     None,
     Cancel,
-    Finish
+    Finish,
+    CancelSos
 }
 
 fun MapUiState.routeOrNull(): Route? = when (this) {

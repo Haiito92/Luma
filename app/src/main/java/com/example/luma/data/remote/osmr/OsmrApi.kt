@@ -5,7 +5,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface OsmrApi {
-    @GET("routed-foot/route/v1/driving/{coordinates}")
+    @GET("routed-foot/route/v1/walking/{coordinates}")
     suspend fun route(
         @Path("coordinates", encoded = true) coordinates: String,
         @Query("overview") overview: String = "full",
