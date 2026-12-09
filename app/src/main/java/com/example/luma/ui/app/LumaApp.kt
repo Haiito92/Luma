@@ -33,6 +33,7 @@ fun LumaApp(
     mapViewModel: MapViewModel
 ) {
     val authState by appViewModel.authState.collectAsStateWithLifecycle()
+    val pendingInvitationsCount by mapViewModel.pendingInvitationsCount.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -79,7 +80,8 @@ fun LumaApp(
                             }
                             launchSingleTop = route != "guardians"
                         }
-                    }
+                    },
+                    pendingGuardiansCount = pendingInvitationsCount
                 )
             }
         }
@@ -111,7 +113,18 @@ fun LumaApp(
             composable("settings") {
                 SettingsScreen()
             }
-            composable("map") { MapScreen(mapViewModel) }
+            composable("map") {
+                MapScreen(
+                    mapViewModel = mapViewModel,
+                    onOpenGuardians = {
+                        navController.navigate("guardians") {
+                            popUpTo("map") {
+                                inclusive = false
+                            }
+                        }
+                    }
+                )
+            }
             composable("guardians") {
                 GuardiansScreen(
                 onViewSos = { walkId ->

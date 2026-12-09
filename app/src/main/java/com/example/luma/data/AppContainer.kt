@@ -87,11 +87,11 @@ class AppContainer(context: Context) {
 
     val authRepository by lazy {  AuthRepository(db, auth) }
 
-    val guardiansRepository by lazy { GuardiansRepository(db, authRepository, appScope) }
+    val guardiansRepository by lazy { GuardiansRepository(db, authRepository, appScope, context.applicationContext) }
 
     val walkRepository by lazy {  WalkRepository(authRepository, locationRepository, guardiansRepository, mapRepository, appScope, db, osmrApi) }
 
-    val settingsRepository by lazy { SettingsRepository() }
+    val settingsRepository by lazy { SettingsRepository(context.applicationContext) }
 
     val fcmRepository by lazy { FcmRepository(authRepository, db, messaging) }
 

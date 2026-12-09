@@ -13,6 +13,8 @@ import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.guardian.GuardiansResult
+import com.example.luma.data.local.guardian.InvitationAlert
+import com.example.luma.data.local.guardian.PendingRequestsResult
 import com.example.luma.data.local.heading.HeadingRepository
 import com.example.luma.data.local.walk.CancelSosResult
 import com.example.luma.data.local.walk.SendSosResult
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,6 +49,17 @@ class MapViewModel(
 
 
     val guardiansResult: StateFlow<GuardiansResult> = guardiansRepository.guardiansResult
+
+    val pendingInvitationsCount: StateFlow<Int> =
+        guardiansRepository.pendingRequestsResult
+            .map { result -> (result as? PendingRequestsResult.Success)?.requests?.size ?: 0 }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = 0
+            )
+
+    val invitationAlert: StateFlow<InvitationAlert?> = guardiansRepository.latestInvitationAlert
 
     val state: StateFlow<MapUiState> = combine(
         _selectionState,
@@ -210,5 +224,9 @@ class MapViewModel(
     fun stopHeadingUpdates() {
         headingRepository.stopListening()
 
+    }
+
+    fun onDismissInvitationAlert() {
+        guardiansRepository.dismissInvitationAlert()
     }
 }

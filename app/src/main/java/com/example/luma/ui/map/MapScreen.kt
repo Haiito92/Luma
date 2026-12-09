@@ -7,7 +7,17 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Straight
 import androidx.compose.material.icons.filled.TurnLeft
 import androidx.compose.material.icons.filled.TurnRight
@@ -16,12 +26,23 @@ import androidx.compose.material.icons.filled.TurnSharpRight
 import androidx.compose.material.icons.filled.TurnSlightLeft
 import androidx.compose.material.icons.filled.TurnSlightRight
 import androidx.compose.material.icons.filled.UTurnLeft
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.luma.data.local.location.LatLng
@@ -33,18 +54,23 @@ import com.example.luma.ui.theme.LumaTheme
 import com.example.luma.data.local.RouteStep
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
+import com.example.luma.data.local.guardian.InvitationAlert
 import com.example.luma.ui.map.components.ActiveWalkContent
 import com.example.luma.ui.map.components.LumaMap
 import com.example.luma.ui.map.components.PlanningWalkContent
 
 
 @Composable
-fun MapScreen(mapViewModel: MapViewModel){
+fun MapScreen(
+    mapViewModel: MapViewModel,
+    onOpenGuardians: () -> Unit = {}
+){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
     val heading by mapViewModel.heading.collectAsStateWithLifecycle()
     val guardiansResult by mapViewModel.guardiansResult.collectAsStateWithLifecycle()
+    val invitationAlert by mapViewModel.invitationAlert.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
 
@@ -113,7 +139,10 @@ fun MapScreen(mapViewModel: MapViewModel){
         mapViewModel::onSosSent,
         mapViewModel::onSosCancel,
         mapViewModel::onWalkCanceled,
-        mapViewModel::onWalkFinished)
+        mapViewModel::onWalkFinished,
+        invitationAlert,
+        mapViewModel::onDismissInvitationAlert,
+        onOpenGuardians)
 }
 
 @Composable
@@ -130,52 +159,121 @@ fun MapContent(
     onSosSent: () -> Unit,
     onSosCancel: () -> Unit,
     onWalkCanceled: () -> Unit,
-    onWalkFinished: () -> Unit
+    onWalkFinished: () -> Unit,
+    invitationAlert: InvitationAlert? = null,
+    onDismissInvitationAlert: () -> Unit = {},
+    onOpenGuardians: () -> Unit = {}
 ){
+    Box(modifier = Modifier.fillMaxSize()) {
+        LumaMap(
+            route = state.routeOrNull(),
+            destination = state.destinationOrNull(),
+            userLocation = userLocation,
+            heading = heading
+        ) { mapState ->
 
-    LumaMap(
-        route = state.routeOrNull(),
-        destination = state.destinationOrNull(),
-        userLocation = userLocation,
-        heading = heading
-    ) { mapState ->
-
-        AnimatedContent(
-            targetState = state,
-            contentKey = {
-                when (it) {
-                    is MapUiState.SelectingDestination -> "planning"
-                    is MapUiState.WalkInProgress -> "active"
-                }
-            },
-            // transitionSpec...
-        ) { targetState ->
-            // when block
-            when(targetState){
-                is MapUiState.SelectingDestination -> {
-                    PlanningWalkContent(
-                        targetState,
-                        mapState,
-                        guardiansResult,
-                        onQueryChange,
-                        onMatchSelected,
-                        onDestinationConfirmed)
-                }
-                is MapUiState.WalkInProgress -> {
-                    ActiveWalkContent(
-                        targetState,
-                        onRequestConfirmation,
-                        onDismissConfirmation,
-                        onSosSent,
-                        onSosCancel,
+            AnimatedContent(
+                targetState = state,
+                contentKey = {
+                    when (it) {
+                        is MapUiState.SelectingDestination -> "planning"
+                        is MapUiState.WalkInProgress -> "active"
+                    }
+                },
+                // transitionSpec...
+            ) { targetState ->
+                // when block
+                when (targetState) {
+                    is MapUiState.SelectingDestination -> {
+                        PlanningWalkContent(
+                            targetState,
+                            mapState,
+                            guardiansResult,
+                            onQueryChange,
+                            onMatchSelected,
+                            onDestinationConfirmed
+                        )
+                    }
+                    is MapUiState.WalkInProgress -> {
+                        ActiveWalkContent(
+                            targetState,
+                            onRequestConfirmation,
+                            onDismissConfirmation,
+                            onSosSent,
+                            onSosCancel,
                         onWalkCanceled,
-                        onWalkFinished
-                    )
+                            onWalkFinished
+                        )
+                    }
                 }
             }
         }
 
+        if (invitationAlert != null) {
+            InvitationBannerCard(
+                alert = invitationAlert,
+                onView = {
+                    onDismissInvitationAlert()
+                    onOpenGuardians()
+                },
+                onDismiss = onDismissInvitationAlert,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 76.dp, start = 16.dp, end = 16.dp)
+            )
+        }
+    }
+}
 
+@Composable
+private fun InvitationBannerCard(
+    alert: InvitationAlert,
+    onView: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Notifications,
+                contentDescription = alert.invitationType,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = alert.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = alert.message,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            TextButton(onClick = onView) {
+                Text("View")
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Dismiss"
+                )
+            }
+        }
     }
 }
 
