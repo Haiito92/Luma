@@ -6,9 +6,13 @@ import com.example.luma.data.local.location.LatLng
 import com.example.luma.data.local.location.LocationRepository
 import com.example.luma.data.remote.osmr.OsmrApi
 import com.example.luma.data.remote.photon.PhotonApi
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
+import kotlin.time.Duration.Companion.milliseconds
 
 
 class MapRepository(
@@ -23,8 +27,22 @@ class MapRepository(
         if (!isSearchable(query)) return SearchResult.Success(emptyList())
 
         return try {
+            val userLocation = withTimeoutOrNull(3_000.milliseconds) {
+                locationRepository.userLocation
+                    .filterNotNull()
+                    .first()
+            }
+
+            if (userLocation == null) {
+                return SearchResult.NoUserLocation
+            }
+
             val trimmed = query.trim()
-            val response = photonApi.search(trimmed)
+            val response = photonApi.search(
+                trimmed,
+                lat = userLocation.latLng.latitude,
+                lon = userLocation.latLng.longitude
+            )
 
             val filtered = response.features.mapNotNull { feature ->
                 val name = feature.properties.name ?: return@mapNotNull null
@@ -41,23 +59,20 @@ class MapRepository(
                 )
             }
 
-            val userLocation =
-                locationRepository.userLocation.value ?: return SearchResult.Success(filtered)
-
-
             val currentLocation = Location("").apply {
                 latitude = userLocation.latLng.latitude
                 longitude = userLocation.latLng.longitude
             }
 
-            val sorted = filtered.sortedBy { place ->
-                val resultsLocation = Location("").apply {
-                    latitude = place.latLng.latitude
-                    longitude = place.latLng.longitude
-                }
+            val sorted = filtered
+                .sortedBy { place ->
+                    val resultsLocation = Location("").apply {
+                        latitude = place.latLng.latitude
+                        longitude = place.latLng.longitude
+                    }
 
-                currentLocation.distanceTo(resultsLocation)
-            }
+                    currentLocation.distanceTo(resultsLocation)
+                }
 
             SearchResult.Success(sorted)
 

@@ -109,6 +109,7 @@ class MapViewModel(
                 is SearchResult.Success -> updateMatches(result.places)
                 is SearchResult.NoConnection -> { /* TODO SHOW ERROR MESSAGE */ }
                 is SearchResult.ServiceUnavailable -> { /* TODO SHOW ERROR MESSAGE */ }
+                is SearchResult.NoUserLocation -> { /* TODO SHOW ERROR MESSAGE */ }
             }
         }
     }
