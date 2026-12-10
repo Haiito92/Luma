@@ -54,8 +54,8 @@ class WalkRepository(
     private val _activeWalk = MutableStateFlow<Walk?>(null)
     val activeWalk : StateFlow<Walk?> = _activeWalk.asStateFlow()
 
-    private val _sosWalksResult = MutableStateFlow<SosWalksUpdateResult>(SosWalksUpdateResult.NotSignedIn)
-    val sosWalksResult: StateFlow<SosWalksUpdateResult> = _sosWalksResult.asStateFlow()
+    private val _guardedWalksResult = MutableStateFlow<WalksUpdateResult>(WalksUpdateResult.NotSignedIn)
+    val guardedWalksResult: StateFlow<WalksUpdateResult> = _guardedWalksResult.asStateFlow()
 
     val walkActive : StateFlow<Boolean> = activeWalk
         .map { it != null }
@@ -69,8 +69,8 @@ class WalkRepository(
 
     init {
         appScope.launch {
-            sosWalksUpdates().collect {
-                _sosWalksResult.value = it
+            guardedWalksUpdates().collect {
+                _guardedWalksResult.value = it
             }
         }
     }
@@ -117,6 +117,7 @@ class WalkRepository(
                     "status" to "active",
                     "sosActive" to false,
                     "sosAt" to -1,
+                    "startLocation" to GeoPoint(route.start.latitude, route.start.longitude),
                     "destinationName" to destination.name,
                     "destinationLocation" to GeoPoint(destination.latLng.latitude, destination.latLng.longitude),
                     "distance" to route.distanceMeters,
@@ -142,7 +143,7 @@ class WalkRepository(
                 )
             ).await()
 
-            val walk = Walk(walkRef.id, destination, route, route.points[0], false)
+            val walk = Walk(walkRef.id, destination, route, route.points[0], me.documentId,false)
             _activeWalk.value = walk
             startPublishing(walk.id)
             return StartWalkResult.Started(walk)
@@ -321,30 +322,26 @@ class WalkRepository(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun sosWalksUpdates(): Flow<SosWalksUpdateResult> =
+    private fun guardedWalksUpdates(): Flow<WalksUpdateResult> =
         authRepository.currentUser.flatMapLatest { me ->
             if(me == null) {
-                flowOf(SosWalksUpdateResult.NotSignedIn)
+                flowOf(WalksUpdateResult.NotSignedIn)
             }
             else {
-                callbackFlow<SosWalksUpdateResult> {
+                callbackFlow<WalksUpdateResult> {
                     val registration = walks
                         .whereArrayContains("guardiansIds", me.documentId)
-                        .whereEqualTo("sosActive", true)
                         .addSnapshotListener { snapshot, exception ->
                             if (exception != null || snapshot == null) {
-                                trySend(SosWalksUpdateResult.Failed)
+                                trySend(WalksUpdateResult.Failed)
                                 return@addSnapshotListener
                             }
 
-                            val sosWalks = snapshot.documents.map { doc ->
-                                SosWalk(
-                                    doc.id,
-                                    doc.getString("walkerId").orEmpty()
-                                )
+                            val walks = snapshot.documents.map { doc ->
+                                walkFromDocument(doc)
                             }
 
-                            trySend(SosWalksUpdateResult.Success(sosWalks))
+                            trySend(WalksUpdateResult.Success(walks))
                         }
 
                     awaitClose { registration.remove() }
@@ -376,7 +373,9 @@ class WalkRepository(
 
     private fun walkFromDocument(walkDocSnapshot: DocumentSnapshot) : Walk{
         val name = walkDocSnapshot.get("destinationName") as String
-        val location = walkDocSnapshot.get("destinationLocation") as GeoPoint
+        val startLocation = walkDocSnapshot.get("startLocation") as GeoPoint
+        val destinationLocation = walkDocSnapshot.get("destinationLocation") as GeoPoint
+        val walkerId = walkDocSnapshot.get("walkerId") as String
         val sosActive = walkDocSnapshot.get("sosActive") as Boolean
 
 
@@ -410,15 +409,18 @@ class WalkRepository(
             id = walkDocSnapshot.id,
             destination = Place(
                 name = name,
-                latLng = LatLng(location.latitude, location.longitude)
+                latLng = LatLng(destinationLocation.latitude, destinationLocation.longitude)
             ),
             route = Route(
+                start = LatLng(startLocation.latitude, startLocation.longitude),
+                destination = LatLng(destinationLocation.latitude, destinationLocation.longitude),
                 points = pointsData.map { LatLng(it.latitude, it.longitude) },
                 distanceMeters = distanceMeters,
                 durationSeconds = durationSeconds,
                 steps = routeSteps
             ),
             LatLng(position.latitude, position.longitude),
+            walkerId = walkerId,
             sosActive = sosActive
         )
     }

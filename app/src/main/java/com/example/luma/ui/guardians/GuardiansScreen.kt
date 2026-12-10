@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun GuardiansScreen(
-    onViewSos: (String) -> Unit,
+    onViewWalk: (String) -> Unit,
     viewModel: GuardiansViewModel = viewModel(factory = GuardiansViewModelFactory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -93,7 +93,7 @@ fun GuardiansScreen(
         onSetGuardianFavorite = viewModel::onSetGuardianFavorite,
         onSetGuardedFavorite = viewModel::onSetGuardedFavorite,
         onRemoveContact = viewModel::onRemoveGuardian,
-        onViewSos = onViewSos
+        onViewWalk = onViewWalk
     )
 }
 
@@ -115,7 +115,7 @@ fun GuardiansContent(
     onSetGuardianFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onSetGuardedFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onRemoveContact: (String) -> Unit = {},
-    onViewSos: (String) -> Unit = {}
+    onViewWalk: (String) -> Unit = {}
 ) {
     var pendingDeleteLinkId by remember { mutableStateOf<String?>(null) }
 
@@ -173,7 +173,7 @@ fun GuardiansContent(
                         guardeds = guardeds,
                         onSetFavorite = onSetGuardedFavorite,
                         onRequestDelete = { linkId -> pendingDeleteLinkId = linkId },
-                        onViewSos = onViewSos
+                        onViewWalk = onViewWalk
                     )
                 }
             }
@@ -305,7 +305,8 @@ fun GuardiansList(
                             roleLabel = "Trusted guardian",
                             isFavorite = guardian.isFavorite,
                             onToggleFavorite = { onSetFavorite(guardian.linkId, !guardian.isFavorite) },
-                            onRequestDelete = { onRequestDelete(guardian.linkId) }
+                            onRequestDelete = { onRequestDelete(guardian.linkId) },
+                            onViewWalk = {}
                         )
                     }
                 }
@@ -337,7 +338,7 @@ fun GuardedList(
     guardeds: List<GuardedUiItemState>,
     onSetFavorite: (String, Boolean) -> Unit,
     onRequestDelete: (String) -> Unit,
-    onViewSos: (String) -> Unit
+    onViewWalk: (String) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -357,12 +358,9 @@ fun GuardedList(
                     name = guarded.fullName,
                     roleLabel = "Protected contact",
                     isFavorite = guarded.isFavorite,
+                    hasActiveWalk = guarded.hasActiveWalk,
                     hasActiveSos = guarded.hasActiveSos,
-                    onViewSos = if (guarded.hasActiveSos) {
-                        { onViewSos(guarded.sosWalkId!!) }
-                    } else {
-                        null
-                    },
+                    onViewWalk = { onViewWalk(guarded.activeWalkId!!) },
                     onToggleFavorite = { onSetFavorite(guarded.linkId, !guarded.isFavorite) },
                     onRequestDelete = { onRequestDelete(guarded.linkId) }
                 )
@@ -379,8 +377,9 @@ private fun SwipeToDeleteGuardianCard(
     onToggleFavorite: () -> Unit,
     onRequestDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    hasActiveWalk: Boolean = false,
     hasActiveSos: Boolean = false,
-    onViewSos: (() -> Unit)? = null
+    onViewWalk: () -> Unit
 ) {
     val dismissState = rememberSwipeToDismissBoxState()
     val coroutineScope = rememberCoroutineScope()
@@ -423,8 +422,9 @@ private fun SwipeToDeleteGuardianCard(
             name = name,
             roleLabel = roleLabel,
             isFavorite = isFavorite,
+            hasActiveWalk = hasActiveWalk,
             hasActiveSos = hasActiveSos,
-            onViewSos = onViewSos,
+            onViewWalk = onViewWalk,
             onToggleFavorite = onToggleFavorite
         )
     }

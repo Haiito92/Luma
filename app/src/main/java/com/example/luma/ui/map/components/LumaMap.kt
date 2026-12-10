@@ -6,19 +6,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.example.luma.R
 import com.example.luma.data.local.Place
 import com.example.luma.data.local.Route
 import com.example.luma.data.local.location.UserLocation
+import com.example.luma.ui.map.MapUiState
 import com.example.luma.utils.toBoundingBox
 import com.example.luma.utils.toGeoJson
 import com.example.luma.utils.toPointGeoJson
 import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraUpdate
 import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expressions.dsl.image
+import org.maplibre.compose.expressions.value.SymbolAnchor
 import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
+import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
@@ -35,7 +42,7 @@ import kotlin.math.sin
 @Composable
 fun LumaMap(
     route: Route?,
-    destination: Place?,
+    walkInProgress: Boolean,
     userLocation: UserLocation?,
     heading: Float?,
     modifier: Modifier = Modifier,
@@ -69,23 +76,45 @@ fun LumaMap(
             color = const(MaterialTheme.colorScheme.primary)
         )
 
+        // Start marker
+        val startSource = rememberGeoJsonSource(
+            GeoJsonData.JsonString(route?.start.toPointGeoJson())
+        )
+
+        if(!walkInProgress){
+            SymbolLayer(
+                id = "start-pin",
+                source = startSource,
+                iconImage = image(
+                    painterResource(R.drawable.ic_map_pin),
+                    size = DpSize(36.dp, 44.dp),
+                    drawAsSdf = true
+                ),
+                iconColor = const(MaterialTheme.colorScheme.primary),
+                iconAnchor = const(SymbolAnchor.Bottom),
+                iconAllowOverlap = const(true),
+                iconIgnorePlacement = const(true)
+            )
+        }
+
+
         // Destination marker
         val destinationSource = rememberGeoJsonSource(
-            GeoJsonData.JsonString(destination?.latLng.toPointGeoJson())
+            GeoJsonData.JsonString(route?.destination.toPointGeoJson())
         )
 
-        CircleLayer(
-            id = "destination-dot-outline",
+        SymbolLayer(
+            id = "destination-pin",
             source = destinationSource,
-            radius = const(10.dp),
-            color = const(MaterialTheme.colorScheme.background)
-        )
-
-        CircleLayer(
-            id = "destination-dot",
-            source = destinationSource,
-            radius = const(7.dp),
-            color = const(MaterialTheme.colorScheme.tertiary)
+            iconImage = image(
+                painterResource(R.drawable.ic_map_pin),
+                size = DpSize(36.dp, 44.dp),
+                drawAsSdf = true
+            ),
+            iconColor = const(MaterialTheme.colorScheme.tertiary),
+            iconAnchor = const(SymbolAnchor.Bottom),
+            iconAllowOverlap = const(true),
+            iconIgnorePlacement = const(true)
         )
 
         // Heading layer

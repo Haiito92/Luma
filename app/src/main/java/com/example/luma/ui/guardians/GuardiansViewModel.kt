@@ -11,9 +11,9 @@ import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.data.local.guardian.PendingRequestsResult
 import com.example.luma.data.local.guardian.sortWithFavoritesFirst
-import com.example.luma.data.local.walk.SosWalk
-import com.example.luma.data.local.walk.SosWalksUpdateResult
+import com.example.luma.data.local.walk.Walk
 import com.example.luma.data.local.walk.WalkRepository
+import com.example.luma.data.local.walk.WalksUpdateResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,11 +58,11 @@ class GuardiansViewModel(
                 initialValue = emptyList()
             )
 
-    val sosWalks: StateFlow<List<SosWalk>> =
-        walkRepository.sosWalksResult
+    val guardedWalks: StateFlow<List<Walk>> =
+        walkRepository.guardedWalksResult
             .map { result ->
                 when(result){
-                    is SosWalksUpdateResult.Success -> result.sosWalks
+                    is WalksUpdateResult.Success -> result.walks
                     else -> emptyList()
                 }
             }
@@ -87,20 +87,22 @@ class GuardiansViewModel(
             )
 
     val guarded: StateFlow<List<GuardedUiItemState>> =
-        combine(guardiansRepository.guardedResult, sosWalks) { guardedResult, sosWalks ->
+        combine(guardiansRepository.guardedResult, guardedWalks) { guardedResult, guardedWalks ->
 
             if(guardedResult !is GuardedResult.Success){
                 return@combine emptyList<GuardedUiItemState>()
             }
 
             val mapped = guardedResult.guarded.map { person ->
-                val sosWalk = sosWalks.firstOrNull { it.walkerId == person.walkerId }
+                val walk = guardedWalks.firstOrNull { it.walkerId == person.walkerId }
                 GuardedUiItemState(
                     walkerId = person.walkerId,
                     fullName = person.fullName,
                     linkId = person.linkId,
-                    sosWalkId = sosWalk?.walkId,
-                    isFavorite = person.isFavorite
+                    activeWalkId = walk?.id,
+                    isFavorite = person.isFavorite,
+                    hasActiveWalk = walk != null,
+                    hasActiveSos = walk != null && walk.sosActive
                 )
             }
             sortWithFavoritesFirst(mapped, { it.isFavorite }, { it.fullName })

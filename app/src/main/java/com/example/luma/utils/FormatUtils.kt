@@ -11,14 +11,14 @@ fun formatDuration(seconds: Double): String {
 
     return when {
         hours > 0 -> "${hours}h ${minutes}min"
-        else -> "${minutes} min"
+        else -> "$minutes min"
     }
 }
 
 fun formatDistance(distance: Double) : String {
     val inKm = distance >= 1000
     return if (inKm) "${String.format(Locale.getDefault(),"%.1f", distance / 1000)} km"
-    else "${distance} m"
+    else "$distance m"
 }
 
 fun formatTime(time: LocalTime) : String {

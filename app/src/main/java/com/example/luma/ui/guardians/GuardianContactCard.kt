@@ -45,8 +45,9 @@ fun GuardianContactCard(
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    hasActiveWalk: Boolean = false,
     hasActiveSos: Boolean = false,
-    onViewSos: (() -> Unit)? = null
+    onViewWalk: (() -> Unit)
 ) {
     val containerColor = if (hasActiveSos) {
         MaterialTheme.colorScheme.errorContainer
@@ -77,6 +78,21 @@ fun GuardianContactCard(
         hasActiveSos -> "SOS alert active"
         isFavorite -> "$roleLabel • Favorite"
         else -> roleLabel
+    }
+
+    val watchBtnContainerColor = when {
+        hasActiveSos -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    val watchBtnContentColor = when {
+        hasActiveSos -> MaterialTheme.colorScheme.onError
+        else -> MaterialTheme.colorScheme.onPrimary
+    }
+
+    val watchBtnText = when {
+        hasActiveSos -> "SOS Active!"
+        else -> "Watch walk"
     }
 
     Card(
@@ -137,25 +153,26 @@ fun GuardianContactCard(
                 )
             }
 
-            if (hasActiveSos && onViewSos != null) {
+            if(hasActiveWalk){
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
-                    onClick = onViewSos,
+                    onClick = onViewWalk,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        containerColor = watchBtnContainerColor,
+                        contentColor = watchBtnContentColor
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        text = "SOS",
+                        text = watchBtnText,
                         maxLines = 1,
                         softWrap = false,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
+
 
             IconButton(onClick = onToggleFavorite) {
                 Icon(

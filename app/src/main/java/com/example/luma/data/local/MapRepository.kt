@@ -98,6 +98,8 @@ class MapRepository(
             }
 
             return RouteResult.Success(Route(
+                start = from,
+                destination = to,
                 points = best.geometry.coordinates.map {
                     LatLng(
                         latitude = it[1],

@@ -167,7 +167,7 @@ fun MapContent(
     Box(modifier = Modifier.fillMaxSize()) {
         LumaMap(
             route = state.routeOrNull(),
-            destination = state.destinationOrNull(),
+            walkInProgress = state is MapUiState.WalkInProgress,
             userLocation = userLocation,
             heading = heading
         ) { mapState ->
