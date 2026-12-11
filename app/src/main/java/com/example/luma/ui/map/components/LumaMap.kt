@@ -157,9 +157,9 @@ fun LumaMap(
                 boundingBox = route.toBoundingBox(),
                 fit = CameraFit(
                     fitPadding = DpPadding(
-                        left = 32.dp,
+                        left = 64.dp,
                         top = 120.dp,
-                        right = 32.dp,
+                        right = 64.dp,
                         bottom = 220.dp
                     )
                 )

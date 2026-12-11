@@ -20,11 +20,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.luma.R
 import com.example.luma.data.local.Route
 import com.example.luma.ui.app.LumaAppPreviewScaffold
 import com.example.luma.ui.theme.LumaTheme
@@ -35,8 +38,11 @@ import com.example.luma.utils.toGeoJson
 import com.example.luma.utils.toPointGeoJson
 import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expressions.dsl.image
+import org.maplibre.compose.expressions.value.SymbolAnchor
 import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.LineLayer
+import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.sources.GeoJsonData
@@ -83,10 +89,19 @@ fun FollowSosContent(
                     GeoJsonData.JsonString(walk.destination.latLng.toPointGeoJson())
                 )
 
-                CircleLayer(id = "destination-dot-outline", source = destinationSource,
-                    radius = const(10.dp), color = const(MaterialTheme.colorScheme.background))
-                CircleLayer(id = "destination-dot", source = destinationSource,
-                    radius = const(7.dp), color = const(MaterialTheme.colorScheme.tertiary))
+                SymbolLayer(
+                    id = "destination-pin",
+                    source = destinationSource,
+                    iconImage = image(
+                        painterResource(R.drawable.ic_map_pin),
+                        size = DpSize(36.dp, 44.dp),
+                        drawAsSdf = true
+                    ),
+                    iconColor = const(MaterialTheme.colorScheme.tertiary),
+                    iconAnchor = const(SymbolAnchor.Bottom),
+                    iconAllowOverlap = const(true),
+                    iconIgnorePlacement = const(true)
+                )
 
                 // user location dots
                 val walkerSource = rememberGeoJsonSource(
