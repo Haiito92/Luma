@@ -1,6 +1,7 @@
 package com.example.luma.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -42,7 +43,7 @@ fun LumaNavigationBar(
                         }
                     }
                 ) {
-                    Icon(Icons.Default.Person, contentDescription = "Guardians")
+                    Icon(Icons.Default.Contacts, contentDescription = "Guardians")
                 }
             },
         )

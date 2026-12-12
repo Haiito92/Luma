@@ -137,6 +137,7 @@ fun MapScreen(
         mapViewModel::onRequestConfirmation,
         mapViewModel::onDismissConfirmation,
         mapViewModel::onSosSent,
+        mapViewModel::onSosCancel,
         mapViewModel::onWalkCanceled,
         mapViewModel::onWalkFinished,
         invitationAlert,
@@ -156,6 +157,7 @@ fun MapContent(
     onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
     onDismissConfirmation: () -> Unit,
     onSosSent: () -> Unit,
+    onSosCancel: () -> Unit,
     onWalkCanceled: () -> Unit,
     onWalkFinished: () -> Unit,
     invitationAlert: InvitationAlert? = null,
@@ -165,7 +167,7 @@ fun MapContent(
     Box(modifier = Modifier.fillMaxSize()) {
         LumaMap(
             route = state.routeOrNull(),
-            destination = state.destinationOrNull(),
+            walkInProgress = state is MapUiState.WalkInProgress,
             userLocation = userLocation,
             heading = heading
         ) { mapState ->
@@ -198,7 +200,8 @@ fun MapContent(
                             onRequestConfirmation,
                             onDismissConfirmation,
                             onSosSent,
-                            onWalkCanceled,
+                            onSosCancel,
+                        onWalkCanceled,
                             onWalkFinished
                         )
                     }
@@ -285,6 +288,7 @@ fun MapScreenPreview(){
                 UserLocation(LatLng(0.0,0.0), 0.0f),
                 0.0f,
                 GuardiansResult.NotSignIn,
+                {},
                 {},
                 {},
                 {},

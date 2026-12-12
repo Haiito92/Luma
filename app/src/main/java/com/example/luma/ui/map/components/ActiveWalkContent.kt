@@ -45,10 +45,12 @@ fun ActiveWalkContent(
     onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
     onDismissConfirmation: () -> Unit,
     onSosSent: () -> Unit,
+    onSosCanceled: () -> Unit,
     onWalkCanceled: () -> Unit,
     onWalkFinished: () -> Unit
 ) {
     val route =  state.walk.route
+
 
     Column(modifier = Modifier
         .fillMaxWidth()
@@ -66,6 +68,7 @@ fun ActiveWalkContent(
 
         // Buttons
         WalkButtons(
+            state.walk.sosActive,
             onRequestConfirmation,
             onSosSent
         )
@@ -89,6 +92,17 @@ fun ActiveWalkContent(
             onConfirm = {
                 onDismissConfirmation()
                 onWalkFinished()
+            }
+        )
+    }
+
+    if(state.walkConfirmationDialogType == WalkConfirmationDialogType.CancelSos){
+        CurrentWalkAlertDialog(
+            title = "Do you want to cancel the SOS ?",
+            onDismiss = { onDismissConfirmation() },
+            onConfirm = {
+                onDismissConfirmation()
+                onSosCanceled()
             }
         )
     }
@@ -136,7 +150,6 @@ fun DirectionCard(
                     }
                 }
 
-
                 Text(
                     text = formatDistance(step.distanceMeters),
                     style = MaterialTheme.typography.headlineMedium,
@@ -175,8 +188,9 @@ fun DirectionCard(
 
 @Composable
 fun WalkButtons(
+    sosActive: Boolean,
     onRequestConfirmation: (WalkConfirmationDialogType) -> Unit,
-    onSosSent: () -> Unit,
+    onSosSent: () -> Unit
 ){
     val colorScheme = MaterialTheme.colorScheme
 
@@ -221,15 +235,20 @@ fun WalkButtons(
                 }
             }
 
+
+
             Button(
-                onClick = onSosSent,
+                onClick = {
+                    if(!sosActive) onSosSent()
+                    else onRequestConfirmation(WalkConfirmationDialogType.CancelSos)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(100.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = colorScheme.error,
-                    contentColor = colorScheme.onError
+                    containerColor = if(!sosActive) colorScheme.error else ButtonDefaults.buttonColors().containerColor,
+                    contentColor = if(!sosActive) colorScheme.onError else ButtonDefaults.buttonColors().contentColor
                 )
             ) {
                 Row(
@@ -243,13 +262,15 @@ fun WalkButtons(
                     )
 
                     Text(
-                        "Send an emergency alert",
+                        if(!sosActive) "Send an emergency alert"
+                        else "Cancel your alert",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
         }
     }
+
 
 }
 

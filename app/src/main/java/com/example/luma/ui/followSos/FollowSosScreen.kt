@@ -122,6 +122,7 @@ fun FollowSosContent(
         if (walk != null) {
             SosRouteCard(
                 route = walk.route,
+                walk.sosActive,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(16.dp)
@@ -133,6 +134,7 @@ fun FollowSosContent(
 @Composable
 fun SosRouteCard(
     route: Route,
+    sosActive: Boolean,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -144,26 +146,29 @@ fun SosRouteCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // SOS status
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Sos,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
+            if(sosActive){
+                 // SOS status
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Sos,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
+                    )
 
-                Text(
-                    text = "Emergency in progress",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error
-                )
+                    Text(
+                        text = "Emergency in progress",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                HorizontalDivider()
             }
-
-            HorizontalDivider()
+//
 
             // Route distance
             Row(

@@ -3,6 +3,8 @@ package com.example.luma.data.local
 import com.example.luma.data.local.location.LatLng
 
 data class Route(
+    val start: LatLng,
+    val destination: LatLng,
     val points: List<LatLng>, // path
     val distanceMeters: Double,
     val durationSeconds: Double,

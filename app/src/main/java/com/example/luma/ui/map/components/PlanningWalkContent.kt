@@ -4,18 +4,27 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +46,7 @@ import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.ui.components.LumaDockedSearchBar
 import com.example.luma.ui.map.MapUiState
+import com.example.luma.utils.formatDistance
 import com.example.luma.utils.formatTime
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.overlay.CompassButton
@@ -94,41 +103,12 @@ fun PlanningWalkContent(
             }
             val readyRoute = state.readyRoute
             if (readyRoute != null){
-                Card(modifier = Modifier
-                    .fillMaxWidth(),
-                ) {
-
-                    Column(modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-
-                        val inKm = readyRoute.distanceMeters >= 1000
-                        val distanceString =
-                            if (inKm) "${String.format(LocalLocale.current.platformLocale,"%.1f", readyRoute.distanceMeters / 1000)} km"
-                            else "${readyRoute.distanceMeters} m"
-
-                        Text(
-                            text = "Distance: $distanceString",
-                            fontWeight = FontWeight.Black
-                        )
-
-                        val arrivalTime = LocalTime.now().plusSeconds(readyRoute.durationSeconds.toLong())
-                        Text(
-                            text = "Arriving at: ${formatTime(arrivalTime)}",
-                            fontWeight = FontWeight.Black
-                        )
-
-                        Button(
-                            { showSelectGuardiansDialog = true },
-                            enabled = state.canConfirm
-                        ){
-                            Text("Confirm")
-                        }
-                    }
-                }
+                DestinationConfirmationCard(
+                    distanceMeters = readyRoute.distanceMeters,
+                    durationSeconds = readyRoute.durationSeconds,
+                    canConfirm = state.canConfirm,
+                    onConfirm = { showSelectGuardiansDialog = true }
+                )
             }
         }
     }
@@ -146,6 +126,146 @@ fun PlanningWalkContent(
                 onDestinationConfirmed(guardians)
             }
         )
+    }
+}
+
+@Composable
+fun DestinationConfirmationCard(
+    distanceMeters: Double,
+    durationSeconds: Double,
+    canConfirm: Boolean,
+    onConfirm: () -> Unit
+){
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 3.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            // Header
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Your journey",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = "Review your trip before starting",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            // Journey information
+            val distanceString = formatDistance(distanceMeters)
+
+            val arrivalTime = LocalTime.now()
+                .plusSeconds(durationSeconds.toLong())
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Distance
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Route,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        Text(
+                            text = "DISTANCE",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text = distanceString,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Estimated arrival
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        Text(
+                            text = "EST. ARRIVAL",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text = formatTime(arrivalTime),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Confirmation button
+            Button(
+                onClick = onConfirm,
+                enabled = canConfirm,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(
+                    text = "Choose guardians",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Spacer(Modifier.width(8.dp))
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null
+                )
+            }
+        }
     }
 }
 

@@ -16,7 +16,8 @@ import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.data.local.guardian.InvitationAlert
 import com.example.luma.data.local.guardian.PendingRequestsResult
 import com.example.luma.data.local.heading.HeadingRepository
-import com.example.luma.data.local.walk.SosResult
+import com.example.luma.data.local.walk.CancelSosResult
+import com.example.luma.data.local.walk.SendSosResult
 import com.example.luma.data.local.walk.WalkRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,6 +109,7 @@ class MapViewModel(
                 is SearchResult.Success -> updateMatches(result.places)
                 is SearchResult.NoConnection -> { /* TODO SHOW ERROR MESSAGE */ }
                 is SearchResult.ServiceUnavailable -> { /* TODO SHOW ERROR MESSAGE */ }
+                is SearchResult.NoUserLocation -> { /* TODO SHOW ERROR MESSAGE */ }
             }
         }
     }
@@ -189,10 +191,21 @@ class MapViewModel(
     fun onSosSent(){
         viewModelScope.launch {
             when(val result = walkRepository.sendSos()){
-                SosResult.Success -> { /* TODO */  }
-                SosResult.AlreadySent -> { /* TODO */ }
-                SosResult.NoActiveWalk -> { /* TODO */ }
-                SosResult.Failed -> { /* TODO */ }
+                SendSosResult.Success -> { /* TODO */  }
+                SendSosResult.AlreadySent -> { /* TODO */ }
+                SendSosResult.NoActiveWalk -> { /* TODO */ }
+                SendSosResult.Failed -> { /* TODO */ }
+            }
+        }
+    }
+
+    fun onSosCancel(){
+        viewModelScope.launch {
+            when(val result = walkRepository.cancelSos()){
+                CancelSosResult.Success -> { /* TODO */  }
+                CancelSosResult.SosNotActive -> { /* TODO */ }
+                CancelSosResult.NoActiveWalk -> { /* TODO */ }
+                CancelSosResult.Failed -> { /* TODO */ }
             }
         }
     }
