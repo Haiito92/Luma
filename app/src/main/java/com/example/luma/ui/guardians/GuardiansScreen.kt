@@ -93,6 +93,8 @@ fun GuardiansScreen(
         onSetGuardianFavorite = viewModel::onSetGuardianFavorite,
         onSetGuardedFavorite = viewModel::onSetGuardedFavorite,
         onRemoveContact = viewModel::onRemoveGuardian,
+        onRequestRemoveContact = viewModel::onRequestRemoveGuardian,
+        onDismissRemoveContact = viewModel::onDismissRemoveGuardian,
         onViewSos = onViewSos
     )
 }
@@ -115,10 +117,10 @@ fun GuardiansContent(
     onSetGuardianFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onSetGuardedFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onRemoveContact: (String) -> Unit = {},
+    onRequestRemoveContact: (String) -> Unit = {},
+    onDismissRemoveContact: () -> Unit = {},
     onViewSos: (String) -> Unit = {}
 ) {
-    var pendingDeleteLinkId by remember { mutableStateOf<String?>(null) }
-
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
@@ -150,12 +152,14 @@ fun GuardiansContent(
                     text = "Guardians",
                     selected = state.selectedTab == GuardiansTab.Guardians,
                     onClick = onGuardiansTabClick,
+                    showNotification = pendingRequests.isNotEmpty(),
                     modifier = Modifier.weight(1f)
                 )
                 TabSelectorButton(
                     text = "Guarded",
                     selected = state.selectedTab == GuardiansTab.Guarded,
                     onClick = onGuardedTabClick,
+                    showNotification = pendingRequests.isNotEmpty(),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -165,14 +169,14 @@ fun GuardiansContent(
                     GuardiansList(
                         guardiansResult = guardiansResult,
                         onSetFavorite = onSetGuardianFavorite,
-                        onRequestDelete = { linkId -> pendingDeleteLinkId = linkId }
+                        onRequestDelete = onRequestRemoveContact
                     )
                 }
                 GuardiansTab.Guarded -> {
                     GuardedList(
                         guardeds = guardeds,
                         onSetFavorite = onSetGuardedFavorite,
-                        onRequestDelete = { linkId -> pendingDeleteLinkId = linkId },
+                        onRequestDelete = onRequestRemoveContact,
                         onViewSos = onViewSos
                     )
                 }
@@ -198,23 +202,22 @@ fun GuardiansContent(
         )
     }
 
-    pendingDeleteLinkId?.let { linkId ->
+    state.pendingDeleteLinkId?.let { linkId ->
         AlertDialog(
-            onDismissRequest = { pendingDeleteLinkId = null },
+            onDismissRequest = onDismissRemoveContact,
             title = { Text("Remove Guardian") },
             text = { Text("Are you sure you want to remove this guardian?") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onRemoveContact(linkId)
-                        pendingDeleteLinkId = null
                     }
                 ) {
                     Text("Remove", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteLinkId = null }) {
+                TextButton(onClick = onDismissRemoveContact) {
                     Text("Cancel")
                 }
             }
@@ -227,6 +230,7 @@ private fun TabSelectorButton(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
+    showNotification: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (selected) {
@@ -235,7 +239,9 @@ private fun TabSelectorButton(
             modifier = modifier,
             shape = RoundedCornerShape(16.dp)
         ) {
-            Text(text = text, fontWeight = FontWeight.Bold)
+            androidx.compose.material3.BadgedBox(badge = { if (showNotification) Badge(containerColor = MaterialTheme.colorScheme.error) }) {
+                Text(text = text, fontWeight = FontWeight.Bold)
+            }
         }
     } else {
         OutlinedButton(
@@ -243,7 +249,9 @@ private fun TabSelectorButton(
             modifier = modifier,
             shape = RoundedCornerShape(16.dp)
         ) {
-            Text(text = text)
+            androidx.compose.material3.BadgedBox(badge = { if (showNotification) Badge(containerColor = MaterialTheme.colorScheme.error) }) {
+                Text(text = text)
+            }
         }
     }
 }

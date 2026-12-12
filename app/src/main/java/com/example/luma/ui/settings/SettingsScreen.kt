@@ -31,15 +31,12 @@ import com.example.luma.ui.theme.LumaTheme
 fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModelFactory),
 ) {
-    val shareLocation by viewModel.shareLocation.collectAsStateWithLifecycle()
     val nightMode by viewModel.nightMode.collectAsStateWithLifecycle()
     val selectedColorBlindness by viewModel.selectedColorBlindness.collectAsStateWithLifecycle()
     val isDeletingAccount by viewModel.isDeletingAccount.collectAsStateWithLifecycle()
     val deleteAccountError by viewModel.deleteAccountError.collectAsStateWithLifecycle()
 
     SettingsContent(
-        shareLocation = shareLocation,
-        onShareLocationChanged = viewModel::onShareLocationChanged,
         nightMode = nightMode,
         onNightModeChanged = viewModel::onNightModeChanged,
         colorBlindnessOptions = viewModel.colorBlindnessOptions,
@@ -54,8 +51,6 @@ fun SettingsScreen(
 
 @Composable
 fun SettingsContent(
-    shareLocation: Boolean = true,
-    onShareLocationChanged: (Boolean) -> Unit = {},
     nightMode: Boolean = false,
     onNightModeChanged: (Boolean) -> Unit = {},
     colorBlindnessOptions: List<String> = listOf("None", "Protanopia", "Deuteranopia", "Tritanopia"),
@@ -79,12 +74,6 @@ fun SettingsContent(
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 8.dp)
-        )
-
-        LumaToggleItem(
-            title = "Always Share Localisation",
-            checked = shareLocation,
-            onCheckedChange = onShareLocationChanged
         )
 
         LumaToggleItem(

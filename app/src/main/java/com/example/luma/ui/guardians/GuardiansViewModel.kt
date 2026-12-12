@@ -34,7 +34,8 @@ data class GuardiansUiState(
     val isAddGuardianDialogOpen: Boolean = false,
     val isAddingGuardian: Boolean = false,
     val addGuardianError: String? = null,
-    val isPendingRequestsDialogOpen: Boolean = false
+    val isPendingRequestsDialogOpen: Boolean = false,
+    val pendingDeleteLinkId: String? = null
 )
 
 class GuardiansViewModel(
@@ -103,7 +104,11 @@ class GuardiansViewModel(
                     isFavorite = person.isFavorite
                 )
             }
-            sortWithFavoritesFirst(mapped, { it.isFavorite }, { it.fullName })
+            mapped.sortedWith(
+                compareByDescending<GuardedUiItemState> { it.hasActiveSos }
+                    .thenByDescending { it.isFavorite }
+                    .thenBy { it.fullName.lowercase() }
+            )
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
@@ -182,6 +187,14 @@ class GuardiansViewModel(
         _state.update { it.copy(isPendingRequestsDialogOpen = false) }
     }
 
+    fun onRequestRemoveGuardian(linkId: String) {
+        _state.update { it.copy(pendingDeleteLinkId = linkId) }
+    }
+
+    fun onDismissRemoveGuardian() {
+        _state.update { it.copy(pendingDeleteLinkId = null) }
+    }
+
     fun onSetGuardianFavorite(linkId: String, isFavorite: Boolean) {
         viewModelScope.launch {
             guardiansRepository.setFavorite(
@@ -205,6 +218,7 @@ class GuardiansViewModel(
     fun onRemoveGuardian(linkId: String) {
         viewModelScope.launch {
             guardiansRepository.removeGuardianLink(linkId)
+            _state.update { it.copy(pendingDeleteLinkId = null) }
         }
     }
 

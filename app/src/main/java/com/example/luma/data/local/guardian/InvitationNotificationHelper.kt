@@ -54,35 +54,37 @@ class InvitationNotificationHelper(private val context: Context) {
     }
 
     fun onAcceptedGuardiansSnapshot(userId: String, guardians: List<Guardian>): InvitationAlert? {
-        val notified = getNotifiedKeys()
-        val seededKey = "$userId:seeded_accepted"
+        return trackAcceptedLinks(userId, "walker", guardians.map { it.linkId to it.fullName }, notifyAdded = true)
+    }
+
+    fun onAcceptedGuardedSnapshot(userId: String, guarded: List<Guarded>): InvitationAlert? =
+        trackAcceptedLinks(userId, "guardian", guarded.map { it.linkId to it.fullName })
+
+    private fun trackAcceptedLinks(userId: String, side: String, links: List<Pair<String, String>>, notifyAdded: Boolean = false): InvitationAlert? {
+        val snapshotKey = "$userId:$side:accepted_links"
+        val seededKey = "$userId:$side:seeded_accepted_links"
+        val current = links.associate { it.first to it.second }
         if (!prefs.getBoolean(seededKey, false)) {
-            guardians.forEach { guardian ->
-                notified.add("$userId:accepted:${guardian.linkId}")
-            }
-            saveNotifiedKeys(notified)
-            prefs.edit().putBoolean(seededKey, true).apply()
+            prefs.edit().putStringSet(snapshotKey, current.map { "${it.key}|${it.value}" }.toSet()).putBoolean(seededKey, true).apply()
             return null
         }
-
-        var latestAlert: InvitationAlert? = null
-        for (guardian in guardians) {
-            val key = "$userId:accepted:${guardian.linkId}"
-            if (key !in notified) {
-                notified.add(key)
-                val alert = InvitationAlert(
-                    id = key,
-                    title = "Guarded Invitation Accepted",
-                    message = "${guardian.fullName} accepted your invitation — you are now Guarded.",
-                    invitationType = "Guarded"
-                )
-                postSystemNotification(key.hashCode(), alert)
-                latestAlert = alert
-            }
-        }
-
-        saveNotifiedKeys(notified)
-        return latestAlert
+        val previous = prefs.getStringSet(snapshotKey, emptySet()).orEmpty().mapNotNull { entry ->
+            val split = entry.split('|', limit = 2)
+            if (split.size == 2) split[0] to split[1] else null
+        }.toMap()
+        prefs.edit().putStringSet(snapshotKey, current.map { "${it.key}|${it.value}" }.toSet()).apply()
+        val removed = previous.keys - current.keys
+        val added = current.keys - previous.keys
+        val linkId = removed.firstOrNull()
+        val alert = if (linkId != null) {
+            val displayName = previous[linkId].orEmpty()
+            InvitationAlert("$userId:$side:removed:$linkId", "Guardian Link Removed", if (side == "walker") "$displayName removed you from their guarded contacts." else "You are no longer a guardian for $displayName.", "Guardian")
+        } else if (notifyAdded && added.isNotEmpty()) {
+            val addedId = added.first()
+            InvitationAlert("$userId:$side:accepted:$addedId", "Guardian Request Accepted", "${current[addedId]} accepted your request to join your guardians.", "Guardian")
+        } else return null
+        postSystemNotification(alert.id.hashCode(), alert)
+        return alert
     }
 
     private fun getNotifiedKeys(): MutableSet<String> =

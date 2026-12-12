@@ -290,6 +290,10 @@ class GuardiansRepository(
                                 )
                             }
 
+                            notificationHelper.onAcceptedGuardedSnapshot(me.documentId, rawGuarded)?.let { alert ->
+                                _latestInvitationAlert.value = alert
+                            }
+
                             trySend(Result.success(rawGuarded))
                         }
 
