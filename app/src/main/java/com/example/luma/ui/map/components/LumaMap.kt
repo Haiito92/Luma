@@ -1,6 +1,5 @@
 package com.example.luma.ui.map.components
 
-import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -10,10 +9,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.example.luma.R
-import com.example.luma.data.local.Place
-import com.example.luma.data.local.Route
+import com.example.luma.data.local.map.route.Route
 import com.example.luma.data.local.location.UserLocation
-import com.example.luma.ui.map.MapUiState
 import com.example.luma.utils.toBoundingBox
 import com.example.luma.utils.toGeoJson
 import com.example.luma.utils.toPointGeoJson

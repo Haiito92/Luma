@@ -1,8 +1,9 @@
 package com.example.luma.ui.map
 
-import com.example.luma.data.local.Place
-import com.example.luma.data.local.Route
-import com.example.luma.data.local.guardian.Guardian
+import com.example.luma.data.local.map.Place
+import com.example.luma.data.local.map.route.Route
+import com.example.luma.data.local.map.route.RouteLighting
+import com.example.luma.data.local.map.route.RouteWithLighting
 import com.example.luma.data.local.walk.Walk
 
 sealed interface RouteStatus{
@@ -12,7 +13,7 @@ sealed interface RouteStatus{
     object NoRoute : RouteStatus
     object NoConnection : RouteStatus
     object Failed : RouteStatus
-    data class Ready(val route: Route) : RouteStatus
+    data class Ready(val routeWithLighting: RouteWithLighting) : RouteStatus
 }
 
 sealed interface MapUiState{
@@ -22,8 +23,16 @@ sealed interface MapUiState{
         val selectedDestination: Place? = null,
         val routeStatus: RouteStatus = RouteStatus.Idle,
     ) : MapUiState {
-        val readyRoute: Route? get() = (routeStatus as? RouteStatus.Ready)?.route
-        val canConfirm: Boolean get() = selectedDestination != null && readyRoute != null
+        val readyRoute: Route?
+            get() = (routeStatus as? RouteStatus.Ready)
+                ?.routeWithLighting?.route
+
+        val readyLighting: RouteLighting?
+            get() = (routeStatus as? RouteStatus.Ready)
+                ?.routeWithLighting?.lighting
+
+        val canConfirm: Boolean
+            get() = selectedDestination != null && readyRoute != null
     }
 
     data class WalkInProgress(

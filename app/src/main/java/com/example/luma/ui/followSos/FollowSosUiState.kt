@@ -1,9 +1,6 @@
 package com.example.luma.ui.followSos
 
-import com.example.luma.data.local.Route
 import com.example.luma.data.local.walk.Walk
-import com.example.luma.ui.map.MapUiState
-import com.example.luma.ui.map.RouteStatus
 
 sealed interface FollowSosUiState {
     data object Loading : FollowSosUiState

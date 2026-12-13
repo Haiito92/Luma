@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.times
-import com.example.luma.data.local.Place
+import com.example.luma.data.local.map.Place
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

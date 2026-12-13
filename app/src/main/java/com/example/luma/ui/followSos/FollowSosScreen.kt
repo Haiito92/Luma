@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.luma.R
-import com.example.luma.data.local.Route
+import com.example.luma.data.local.map.route.Route
 import com.example.luma.ui.app.LumaAppPreviewScaffold
 import com.example.luma.ui.theme.LumaTheme
 import com.example.luma.utils.formatDistance

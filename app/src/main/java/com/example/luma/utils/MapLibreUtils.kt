@@ -1,7 +1,7 @@
 package com.example.luma.utils
 
 import com.example.luma.data.local.location.LatLng
-import com.example.luma.data.local.Route
+import com.example.luma.data.local.map.route.Route
 import com.example.luma.data.local.location.UserLocation
 import org.maplibre.spatialk.geojson.BoundingBox
 

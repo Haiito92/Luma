@@ -10,6 +10,9 @@ interface OsmrApi {
         @Path("coordinates", encoded = true) coordinates: String,
         @Query("overview") overview: String = "full",
         @Query("geometries") geometries: String = "geojson",
-        @Query("steps") steps: Boolean = true
+        @Query("steps") steps: Boolean = true,
+        @Query("alternatives") alternatives: Boolean = true
     ): OsrmResponse
 }
+
+//routed-foot

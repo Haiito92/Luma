@@ -2,14 +2,14 @@ package com.example.luma.data.local.walk
 
 import android.os.SystemClock
 import android.util.Log
-import com.example.luma.data.local.MapRepository
+import com.example.luma.data.local.map.MapRepository
 import com.example.luma.data.local.auth.AuthRepository
 import com.example.luma.data.local.location.LatLng
 import com.example.luma.data.local.location.LocationRepository
-import com.example.luma.data.local.Place
-import com.example.luma.data.local.Route
-import com.example.luma.data.local.RouteResult
-import com.example.luma.data.local.RouteStep
+import com.example.luma.data.local.map.Place
+import com.example.luma.data.local.map.route.Route
+import com.example.luma.data.local.map.RouteResult
+import com.example.luma.data.local.map.route.RouteStep
 import com.example.luma.data.local.location.distanceMeters
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository

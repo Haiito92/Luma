@@ -1,5 +1,7 @@
 package com.example.luma.ui.map.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,21 +15,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,15 +47,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.luma.data.local.Place
+import com.example.luma.data.local.map.Place
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
+import com.example.luma.data.local.map.route.RouteLighting
 import com.example.luma.ui.components.LumaDockedSearchBar
 import com.example.luma.ui.map.MapUiState
+import com.example.luma.ui.map.RouteStatus
 import com.example.luma.utils.formatDistance
 import com.example.luma.utils.formatTime
 import org.maplibre.compose.map.MapState
@@ -57,6 +70,7 @@ import org.maplibre.compose.overlay.ZoomButtons
 import java.time.LocalTime
 import kotlin.collections.minus
 import kotlin.collections.plus
+import kotlin.math.roundToInt
 
 @Composable
 fun PlanningWalkContent(
@@ -94,7 +108,7 @@ fun PlanningWalkContent(
                     modifier = Modifier.align(Alignment.BottomEnd),
                 )
                 CompassButton(modifier = Modifier.align(Alignment.TopEnd))
-                ZoomButtons(Modifier.align(Alignment.CenterEnd))
+                // ZoomButtons(Modifier.align(Alignment.CenterEnd))
                 MaplibreLogo(Modifier.align(Alignment.BottomStart))
                 ExpandingAttributionButton(
                     modifier = Modifier.align(Alignment.BottomEnd),
@@ -102,10 +116,12 @@ fun PlanningWalkContent(
                 )
             }
             val readyRoute = state.readyRoute
-            if (readyRoute != null){
+            val readyLighting = state.readyLighting
+            if (readyRoute != null && readyLighting != null){
                 DestinationConfirmationCard(
                     distanceMeters = readyRoute.distanceMeters,
                     durationSeconds = readyRoute.durationSeconds,
+                    readyLighting,
                     canConfirm = state.canConfirm,
                     onConfirm = { showSelectGuardiansDialog = true }
                 )
@@ -133,6 +149,7 @@ fun PlanningWalkContent(
 fun DestinationConfirmationCard(
     distanceMeters: Double,
     durationSeconds: Double,
+    lighting: RouteLighting,
     canConfirm: Boolean,
     onConfirm: () -> Unit
 ){
@@ -149,24 +166,31 @@ fun DestinationConfirmationCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Your journey",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Your journey",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
 
-                Text(
-                    text = "Review your trip before starting",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    Text(
+                        text = "Review your trip before starting",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             HorizontalDivider(
@@ -243,6 +267,18 @@ fun DestinationConfirmationCard(
                 }
             }
 
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            RouteLightingSummary(
+                lighting = lighting
+            )
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
             // Confirmation button
             Button(
                 onClick = onConfirm,
@@ -268,6 +304,99 @@ fun DestinationConfirmationCard(
         }
     }
 }
+
+@Composable
+fun RouteLightingSummary(
+    lighting: RouteLighting,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Street lighting",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (lighting.litPercentage > 0) {
+                Box(
+                    Modifier
+                        .weight(lighting.litPercentage.toFloat())
+                        .fillMaxHeight()
+                        .background(colors.tertiary)
+                )
+            }
+
+            if (lighting.unlitPercentage > 0) {
+                Box(
+                    Modifier
+                        .weight(lighting.unlitPercentage.toFloat())
+                        .fillMaxHeight()
+                        .background(colors.error)
+                )
+            }
+
+            if (lighting.unknownPercentage > 0) {
+                Box(
+                    Modifier
+                        .weight(lighting.unknownPercentage.toFloat())
+                        .fillMaxHeight()
+                        .background(colors.outline)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            CompactLightingLegend("Lit", lighting.litPercentage, colors.tertiary)
+            CompactLightingLegend("Unlit", lighting.unlitPercentage, colors.error)
+            CompactLightingLegend("Unknown", lighting.unknownPercentage, colors.outline)
+        }
+
+        Text(
+            text = "Based on available OpenStreetMap data. Unknown doesn't mean unlit.",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun CompactLightingLegend(
+    label: String,
+    percentage: Double,
+    color: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .background(color, CircleShape)
+        )
+
+        Text(
+            text = "$label ${percentage.roundToInt()}%",
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
+
 
 @Composable
 fun SelectGuardiansDialog(
