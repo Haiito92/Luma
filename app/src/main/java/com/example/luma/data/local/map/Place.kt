@@ -1,4 +1,4 @@
-package com.example.luma.data.local
+package com.example.luma.data.local.map
 
 import com.example.luma.data.local.location.LatLng
 

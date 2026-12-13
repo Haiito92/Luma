@@ -30,7 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.luma.data.local.RouteStep
+import com.example.luma.data.local.map.route.RouteStep
 import com.example.luma.ui.map.MapUiState
 import com.example.luma.ui.map.WalkConfirmationDialogType
 import com.example.luma.ui.map.getManeuverIcon
@@ -297,3 +297,4 @@ fun CurrentWalkAlertDialog(
 
         )
 }
+

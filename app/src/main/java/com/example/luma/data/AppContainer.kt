@@ -1,17 +1,21 @@
 package com.example.luma.data
 
 import android.content.Context
+import android.util.Log
 import com.example.luma.data.local.auth.AuthRepository
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.local.location.LocationRepository
-import com.example.luma.data.local.MapRepository
+import com.example.luma.data.local.map.MapRepository
 import com.example.luma.data.local.SettingsRepository
 import com.example.luma.data.local.auth.AuthState
 import com.example.luma.data.local.heading.HeadingRepository
+import com.example.luma.data.local.map.BoundingBox
+import com.example.luma.data.local.map.usecase.CalculateRouteLightingUseCase
 import com.example.luma.data.local.walk.WalkRepository
 import com.example.luma.data.remote.messaging.FcmRepository
 import com.example.luma.data.remote.messaging.FcmResult
 import com.example.luma.data.remote.osmr.OsmrApi
+import com.example.luma.data.remote.overpass.OverpassApi
 import com.example.luma.data.remote.photon.PhotonApi
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -25,6 +29,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
 
@@ -38,28 +43,38 @@ class AppContainer(context: Context) {
 
     private val httpClient by lazy {
         OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                chain.proceed(
-                    chain.request().newBuilder()
-                        .header(
-                            "User-Agent",
-                            "Luma/1.0 (student project; hannaantoine2002@gmail.com)"
-                        )
-                        .build()
-                )
+                val request = chain.request()
+                    .newBuilder()
+                    .header(
+                        "User-Agent",
+                        "Luma/1.0 (student project; hannaantoine2002@gmail.com)"
+                    )
+                    .build()
+
+                Log.d("Routing", "URL: ${request.url}")
+                Log.d("Routing", "Method: ${request.method}")
+                Log.d("Routing", "User-Agent: ${request.header("User-Agent")}")
+
+                chain.proceed(request)
             }
             .build()
     }
 
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+    }
 
     private val photonApi: PhotonApi by lazy {
         Retrofit.Builder()
             .baseUrl("https://photon.komoot.io/")
             .client(httpClient)
             .addConverterFactory(
-                Json {
-                    ignoreUnknownKeys = true
-                }.asConverterFactory("application/json".toMediaType())
+                json.asConverterFactory("application/json".toMediaType())
             )
             .build()
             .create(PhotonApi::class.java)
@@ -70,20 +85,28 @@ class AppContainer(context: Context) {
             .baseUrl("https://routing.openstreetmap.de/")
             .client(httpClient)
             .addConverterFactory(
-                Json {
-                    ignoreUnknownKeys = true
-                }.asConverterFactory("application/json".toMediaType())
+                json.asConverterFactory("application/json".toMediaType())
             )
             .build()
             .create(OsmrApi::class.java)
     }
+
+    private val overpassApi = Retrofit.Builder()
+        .baseUrl("https://maps.vk.com/osm/tools/overpass/")
+        .client(httpClient)
+        .addConverterFactory(
+            json.asConverterFactory("application/json".toMediaType())
+        )
+        .build()
+        .create(OverpassApi::class.java)
 
 
     val locationRepository by lazy { LocationRepository(context.applicationContext, appScope) }
 
     val headingRepository by lazy { HeadingRepository(context.applicationContext) }
 
-    val mapRepository by lazy { MapRepository(photonApi, osmrApi, locationRepository) }
+    private val calculateRouteLightingUseCase by lazy { CalculateRouteLightingUseCase() }
+    val mapRepository by lazy { MapRepository(photonApi, osmrApi, overpassApi, calculateRouteLightingUseCase, locationRepository) }
 
     val authRepository by lazy {  AuthRepository(db, auth) }
 

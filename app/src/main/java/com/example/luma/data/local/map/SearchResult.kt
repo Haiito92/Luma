@@ -1,4 +1,4 @@
-package com.example.luma.data.local
+package com.example.luma.data.local.map
 
 sealed interface SearchResult {
     data class Success(val places: List<Place>) : SearchResult

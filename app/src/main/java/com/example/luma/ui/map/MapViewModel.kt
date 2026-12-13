@@ -4,10 +4,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.luma.data.local.location.LocationRepository
-import com.example.luma.data.local.MapRepository
-import com.example.luma.data.local.Place
-import com.example.luma.data.local.RouteResult
-import com.example.luma.data.local.SearchResult
+import com.example.luma.data.local.map.MapRepository
+import com.example.luma.data.local.map.Place
+import com.example.luma.data.local.map.RouteResult
+import com.example.luma.data.local.map.SearchResult
 import com.example.luma.data.local.walk.StartWalkResult
 import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.guardian.Guardian
@@ -16,6 +16,7 @@ import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.data.local.guardian.InvitationAlert
 import com.example.luma.data.local.guardian.PendingRequestsResult
 import com.example.luma.data.local.heading.HeadingRepository
+import com.example.luma.data.local.map.RouteWithLightingResult
 import com.example.luma.data.local.walk.CancelSosResult
 import com.example.luma.data.local.walk.SendSosResult
 import com.example.luma.data.local.walk.WalkRepository
@@ -142,13 +143,16 @@ class MapViewModel(
 
         routeJob = viewModelScope.launch {
             delay(500.milliseconds)
-            val routeResult = mapRepository.route(currentUserLocation.latLng, match.latLng)
+            val routeResult = mapRepository.routeWithLighting(currentUserLocation.latLng, match.latLng)
 
             val routeStatus = when (routeResult){
-                is RouteResult.Success -> RouteStatus.Ready(routeResult.route)
-                is RouteResult.NoRoute -> RouteStatus.NoRoute
-                is RouteResult.NoConnection -> RouteStatus.NoConnection
-                is RouteResult.ServiceUnavailable -> RouteStatus.Failed
+                is RouteWithLightingResult.Success -> {
+
+                    RouteStatus.Ready(routeResult.route)
+                }
+                is RouteWithLightingResult.NoRoute -> RouteStatus.NoRoute
+                is RouteWithLightingResult.NoConnection -> RouteStatus.NoConnection
+                is RouteWithLightingResult.ServiceUnavailable -> RouteStatus.Failed
             }
 
             _selectionState.update { current ->

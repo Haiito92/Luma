@@ -46,12 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.luma.data.local.location.LatLng
-import com.example.luma.data.local.Place
+import com.example.luma.data.local.map.Place
 import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.walk.WalkService
 import com.example.luma.ui.app.LumaAppPreviewScaffold
 import com.example.luma.ui.theme.LumaTheme
-import com.example.luma.data.local.RouteStep
+import com.example.luma.data.local.map.route.RouteStep
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.data.local.guardian.InvitationAlert
