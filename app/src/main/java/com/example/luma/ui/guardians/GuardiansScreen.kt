@@ -93,10 +93,9 @@ fun GuardiansScreen(
         onSetGuardianFavorite = viewModel::onSetGuardianFavorite,
         onSetGuardedFavorite = viewModel::onSetGuardedFavorite,
         onRemoveContact = viewModel::onRemoveGuardian,
-        onViewWalk = onViewWalk
+        onViewWalk = onViewWalk,
         onRequestRemoveContact = viewModel::onRequestRemoveGuardian,
         onDismissRemoveContact = viewModel::onDismissRemoveGuardian,
-        onViewSos = onViewSos
     )
 }
 
@@ -118,10 +117,9 @@ fun GuardiansContent(
     onSetGuardianFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onSetGuardedFavorite: (String, Boolean) -> Unit = { _, _ -> },
     onRemoveContact: (String) -> Unit = {},
-    onViewWalk: (String) -> Unit = {}
+    onViewWalk: (String) -> Unit = {},
     onRequestRemoveContact: (String) -> Unit = {},
     onDismissRemoveContact: () -> Unit = {},
-    onViewSos: (String) -> Unit = {}
 ) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -178,10 +176,8 @@ fun GuardiansContent(
                     GuardedList(
                         guardeds = guardeds,
                         onSetFavorite = onSetGuardedFavorite,
-                        onRequestDelete = { linkId -> pendingDeleteLinkId = linkId },
-                        onViewWalk = onViewWalk
                         onRequestDelete = onRequestRemoveContact,
-                        onViewSos = onViewSos
+                        onViewWalk = onViewWalk
                     )
                 }
             }

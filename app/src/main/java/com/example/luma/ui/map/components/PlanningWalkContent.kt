@@ -1,6 +1,6 @@
 package com.example.luma.ui.map.components
 
-import androidx.compose.foundation.BorderStroke
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,24 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,10 +48,10 @@ import androidx.compose.ui.unit.dp
 import com.example.luma.data.local.map.Place
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
+import com.example.luma.data.local.map.LightingResult
 import com.example.luma.data.local.map.route.RouteLighting
 import com.example.luma.ui.components.LumaDockedSearchBar
 import com.example.luma.ui.map.MapUiState
-import com.example.luma.ui.map.RouteStatus
 import com.example.luma.utils.formatDistance
 import com.example.luma.utils.formatTime
 import org.maplibre.compose.map.MapState
@@ -66,7 +59,6 @@ import org.maplibre.compose.overlay.CompassButton
 import org.maplibre.compose.overlay.ExpandingAttributionButton
 import org.maplibre.compose.overlay.MaplibreLogo
 import org.maplibre.compose.overlay.ScaleBar
-import org.maplibre.compose.overlay.ZoomButtons
 import java.time.LocalTime
 import kotlin.collections.minus
 import kotlin.collections.plus
@@ -116,12 +108,11 @@ fun PlanningWalkContent(
                 )
             }
             val readyRoute = state.readyRoute
-            val readyLighting = state.readyLighting
-            if (readyRoute != null && readyLighting != null){
+            if (readyRoute != null){
                 DestinationConfirmationCard(
                     distanceMeters = readyRoute.distanceMeters,
                     durationSeconds = readyRoute.durationSeconds,
-                    readyLighting,
+                    lightingResult = state.lightingResult,
                     canConfirm = state.canConfirm,
                     onConfirm = { showSelectGuardiansDialog = true }
                 )
@@ -149,7 +140,7 @@ fun PlanningWalkContent(
 fun DestinationConfirmationCard(
     distanceMeters: Double,
     durationSeconds: Double,
-    lighting: RouteLighting,
+    lightingResult: LightingResult,
     canConfirm: Boolean,
     onConfirm: () -> Unit
 ){
@@ -271,9 +262,21 @@ fun DestinationConfirmationCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            RouteLightingSummary(
-                lighting = lighting
-            )
+            when (lightingResult) {
+                is LightingResult.Available -> {
+                    RouteLightingSummary(
+                        lighting = lightingResult.lighting
+                    )
+                }
+
+                LightingResult.Unavailable -> {
+                    Text(
+                        text = "Lighting information is currently unavailable.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant

@@ -1,5 +1,6 @@
 package com.example.luma.ui.map
 
+import com.example.luma.data.local.map.LightingResult
 import com.example.luma.data.local.map.Place
 import com.example.luma.data.local.map.route.Route
 import com.example.luma.data.local.map.route.RouteLighting
@@ -27,9 +28,11 @@ sealed interface MapUiState{
             get() = (routeStatus as? RouteStatus.Ready)
                 ?.routeWithLighting?.route
 
-        val readyLighting: RouteLighting?
-            get() = (routeStatus as? RouteStatus.Ready)
-                ?.routeWithLighting?.lighting
+        val lightingResult: LightingResult
+            get() = when (val status = routeStatus) {
+                is RouteStatus.Ready -> status.routeWithLighting.lightingResult
+                else -> LightingResult.Unavailable
+            }
 
         val canConfirm: Boolean
             get() = selectedDestination != null && readyRoute != null

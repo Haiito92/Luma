@@ -199,30 +199,34 @@ class MapRepository(
             is RouteResult.Success -> {
                 val route = routeResult.route
 
-                val lighting = try {
+                val lightingResult = try {
                     val bounds = BoundingBox.fromPoints(route.points)
                     val roads = getLightingData(bounds)
 
-                    calculateRouteLightingUseCase.calculateRouteLighting(
-                        route = route,
-                        roads = roads
+                    LightingResult.Available(
+                        calculateRouteLightingUseCase.calculateRouteLighting(
+                            route = route,
+                            roads = roads
+                        )
                     )
 
                 } catch (e: IOException) {
                     Log.e("Routing", "Overpass connection failed", e)
-                    unknownLighting(route)
+                    LightingResult.Unavailable
+
                 } catch (e: HttpException) {
                     Log.e("Routing", "Overpass HTTP error", e)
-                    unknownLighting(route)
+                    LightingResult.Unavailable
+
                 } catch (e: SerializationException) {
                     Log.e("Routing", "Overpass response could not be parsed", e)
-                    unknownLighting(route)
+                    LightingResult.Unavailable
                 }
 
                 RouteWithLightingResult.Success(
                     RouteWithLighting(
                         route = route,
-                        lighting = lighting
+                        lightingResult = lightingResult
                     )
                 )
             }
