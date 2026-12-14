@@ -92,7 +92,7 @@ class AppContainer(context: Context) {
     }
 
     private val overpassApi = Retrofit.Builder()
-        .baseUrl("https://maps.vk.com/osm/tools/overpass/")
+        .baseUrl("https://overpass-api.de")
         .client(httpClient)
         .addConverterFactory(
             json.asConverterFactory("application/json".toMediaType())

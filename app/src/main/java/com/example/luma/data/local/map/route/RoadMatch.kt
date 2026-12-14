@@ -3,7 +3,7 @@ package com.example.luma.data.local.map.route
 sealed interface RoadMatchResult {
 
     data class Found(
-        val status: LightingStatus,
+        val condition: LightingCondition,
         val distanceMeters: Double
     ) : RoadMatchResult
 
@@ -11,6 +11,6 @@ sealed interface RoadMatchResult {
 }
 
 data class RoadMatch(
-    val status: LightingStatus,
+    val condition: LightingCondition,
     val distanceMeters: Double
 )

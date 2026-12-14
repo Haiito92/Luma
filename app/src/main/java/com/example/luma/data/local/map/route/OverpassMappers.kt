@@ -15,15 +15,29 @@ fun OverpassElement.toRoadLighting(): RoadLighting? {
 
     if (points.size < 2) return null
 
-    val status = when (tags?.get("lit")?.lowercase()) {
-        "yes" -> LightingStatus.LIT
-        "no" -> LightingStatus.UNLIT
-        else -> LightingStatus.UNKNOWN
+    val lit = tags?.get("lit")?.lowercase()
+    val streetLamp = tags?.get("street_lamp")?.lowercase()
+
+    val condition = when (lit) {
+        "yes" -> LightingCondition.NIGHTLY
+        "24/7" -> LightingCondition.ALWAYS
+        "no" -> LightingCondition.NO_LIGHTING
+        "sunset-sunrise" -> LightingCondition.SUNSET_TO_SUNRISE
+        "automatic" -> LightingCondition.AUTOMATIC
+        "limited" -> LightingCondition.LIMITED
+        "disused" -> LightingCondition.DISUSED
+
+        else -> when (streetLamp) {
+            "yes", "electric", "gas", "solar" ->
+                LightingCondition.NIGHTLY
+
+            else -> LightingCondition.UNKNOWN
+        }
     }
 
     return RoadLighting(
         id = id,
-        status = status,
+        condition = condition,
         points = points
     )
 }

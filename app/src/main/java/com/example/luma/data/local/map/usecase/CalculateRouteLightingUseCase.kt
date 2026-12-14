@@ -1,7 +1,7 @@
 package com.example.luma.data.local.map.usecase
 
 import android.util.Log
-import com.example.luma.data.local.map.route.LightingStatus
+import com.example.luma.data.local.map.route.LightingCondition
 import com.example.luma.data.local.map.route.RoadLighting
 import com.example.luma.data.local.map.route.RoadMatchResult
 import com.example.luma.data.local.map.route.Route
@@ -34,18 +34,18 @@ class CalculateRouteLightingUseCase {
                         matchedTooFar++
                         unknownDistance += chunk.lengthMeters
                     } else {
-                        when (match.status) {
-                            LightingStatus.LIT -> {
+                        when (isLightingActiveAtNight(match.condition)) {
+                            true -> {
                                 matchedLit++
                                 litDistance += chunk.lengthMeters
                             }
 
-                            LightingStatus.UNLIT -> {
+                            false -> {
                                 matchedUnlit++
                                 unlitDistance += chunk.lengthMeters
                             }
 
-                            LightingStatus.UNKNOWN -> {
+                            null -> {
                                 matchedUnknown++
                                 unknownDistance += chunk.lengthMeters
                             }
@@ -74,5 +74,22 @@ class CalculateRouteLightingUseCase {
             unlitDistanceMeters = unlitDistance,
             unknownDistanceMeters = unknownDistance
         )
+    }
+}
+
+private fun isLightingActiveAtNight(
+    condition: LightingCondition
+): Boolean? {
+    return when (condition) {
+        LightingCondition.NIGHTLY,
+        LightingCondition.ALWAYS,
+        LightingCondition.SUNSET_TO_SUNRISE,
+        LightingCondition.AUTOMATIC -> true
+
+        LightingCondition.NO_LIGHTING,
+        LightingCondition.LIMITED,
+        LightingCondition.DISUSED -> false
+
+        LightingCondition.UNKNOWN -> null
     }
 }

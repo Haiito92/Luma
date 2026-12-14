@@ -1,13 +1,9 @@
 package com.example.luma.utils
 
 import com.example.luma.data.local.location.LatLng
-import com.example.luma.data.local.map.route.LightingStatus
 import com.example.luma.data.local.map.route.RoadLighting
-import com.example.luma.data.local.map.route.RoadMatch
 import com.example.luma.data.local.map.route.RoadMatchResult
-import com.example.luma.data.local.map.route.Route
 import com.example.luma.data.local.map.route.RouteChunk
-import com.example.luma.data.local.map.route.RouteLighting
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -133,7 +129,7 @@ fun findClosestRoad(
             closestDistance < closestMatch.distanceMeters
         ) {
             closestMatch = RoadMatchResult.Found(
-                status = road.status,
+                condition = road.condition,
                 distanceMeters = closestDistance
             )
         }

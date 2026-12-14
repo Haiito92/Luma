@@ -171,22 +171,30 @@ class MapRepository(
     }
 
     suspend fun getLightingData(
-        bounds: BoundingBox
+        route: Route,
+        radiusMeters: Int = 30
     ): List<RoadLighting> {
-        val bbox = "${bounds.south},${bounds.west},${bounds.north},${bounds.east}"
+
+        val coordinates = route.points.joinToString(",") {
+            "${it.latitude},${it.longitude}"
+        }
 
         val query = """
     [out:json][timeout:60];
-    way["highway"]($bbox);
+    (
+        way["highway"]["lit"](around:$radiusMeters,$coordinates);
+        way["highway"]["street_lamp"](around:$radiusMeters,$coordinates);
+    );
     out geom;
 """.trimIndent()
 
         val response = overpassApi.query(query)
 
+        // Log.d("Routing", response.string())
+
         return response.elements.mapNotNull { element ->
             element.toRoadLighting()
         }
-//
     }
 
     suspend fun routeWithLighting(
@@ -200,8 +208,7 @@ class MapRepository(
                 val route = routeResult.route
 
                 val lightingResult = try {
-                    val bounds = BoundingBox.fromPoints(route.points)
-                    val roads = getLightingData(bounds)
+                    val roads = getLightingData(route)
 
                     LightingResult.Available(
                         calculateRouteLightingUseCase.calculateRouteLighting(
@@ -240,13 +247,5 @@ class MapRepository(
             is RouteResult.ServiceUnavailable ->
                 RouteWithLightingResult.ServiceUnavailable
         }
-    }
-
-    private fun unknownLighting(route: Route): RouteLighting {
-        return RouteLighting(
-            litDistanceMeters = 0.0,
-            unlitDistanceMeters = 0.0,
-            unknownDistanceMeters = route.distanceMeters
-        )
     }
 }
