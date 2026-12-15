@@ -4,15 +4,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.example.luma.R
+import com.example.luma.data.local.map.route.LightingStatus
 import com.example.luma.data.local.map.route.Route
+import com.example.luma.data.local.map.route.RouteLighting
 import com.example.luma.data.local.location.UserLocation
+import com.example.luma.utils.segmentsToGeoJson
 import com.example.luma.utils.toBoundingBox
+import com.example.luma.utils.toCombinedBoundingBox
 import com.example.luma.utils.toGeoJson
+import com.example.luma.utils.toMultiRouteGeoJson
 import com.example.luma.utils.toPointGeoJson
 import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraUpdate
@@ -34,6 +40,7 @@ import org.maplibre.spatialk.geojson.Position
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -43,39 +50,83 @@ fun LumaMap(
     userLocation: UserLocation?,
     heading: Float?,
     modifier: Modifier = Modifier,
+    alternativeRoutes: List<Route> = emptyList(),
+    routeLighting: RouteLighting? = null,
+    cameraCenterTrigger: Int = 0,
     content: @Composable (MapState) -> Unit
 ) {
-    val headingConeData =
-        if (userLocation != null && heading != null) {
+    val roundedHeading = heading?.roundToInt()
+    val headingConeData = remember(userLocation?.latLng, roundedHeading) {
+        if (userLocation != null && roundedHeading != null) {
             createHeadingConeGeoJson(
                 latitude = userLocation.latLng.latitude,
                 longitude = userLocation.latLng.longitude,
-                heading = heading
+                heading = roundedHeading.toFloat()
             )
         } else {
             """{"type":"FeatureCollection","features":[]}"""
         }
+    }
+    val alternativeRoutesGeoJson = remember(alternativeRoutes) { alternativeRoutes.toMultiRouteGeoJson() }
+    val routeGeoJson = remember(route) { route.toGeoJson() }
+    val litSegmentsGeoJson = remember(routeLighting) { routeLighting.segmentsToGeoJson(LightingStatus.LIT) }
+    val unlitSegmentsGeoJson = remember(routeLighting) { routeLighting.segmentsToGeoJson(LightingStatus.UNLIT) }
+    val startGeoJson = remember(route?.start) { route?.start.toPointGeoJson() }
+    val destinationGeoJson = remember(route?.destination) { route?.destination.toPointGeoJson() }
+    val userGeoJson = remember(userLocation) { userLocation.toGeoJson() }
 
     val mapState = rememberMapState(
         baseStyle = BaseStyle.Uri(
             "https://tiles.openfreemap.org/styles/liberty"
         )
     ) {
-        // Route layer
+        val alternativeRoutesSource = rememberGeoJsonSource(
+            GeoJsonData.JsonString(alternativeRoutesGeoJson)
+        )
+
+        LineLayer(
+            id = "alternative-routes",
+            source = alternativeRoutesSource,
+            width = const(4.dp),
+            color = const(MaterialTheme.colorScheme.outline),
+            opacity = const(0.6f)
+        )
+
         val routeSource = rememberGeoJsonSource(
-            GeoJsonData.JsonString(route.toGeoJson())
+            GeoJsonData.JsonString(routeGeoJson)
         )
 
         LineLayer(
             id = "route",
             source = routeSource,
-            width = const(4.dp),
+            width = const(5.dp),
             color = const(MaterialTheme.colorScheme.primary)
         )
 
-        // Start marker
+        val litSource = rememberGeoJsonSource(
+            GeoJsonData.JsonString(litSegmentsGeoJson)
+        )
+
+        LineLayer(
+            id = "route-lit",
+            source = litSource,
+            width = const(5.dp),
+            color = const(MaterialTheme.colorScheme.tertiary)
+        )
+
+        val unlitSource = rememberGeoJsonSource(
+            GeoJsonData.JsonString(unlitSegmentsGeoJson)
+        )
+
+        LineLayer(
+            id = "route-unlit",
+            source = unlitSource,
+            width = const(5.dp),
+            color = const(MaterialTheme.colorScheme.error)
+        )
+
         val startSource = rememberGeoJsonSource(
-            GeoJsonData.JsonString(route?.start.toPointGeoJson())
+            GeoJsonData.JsonString(startGeoJson)
         )
 
         if(!walkInProgress){
@@ -94,10 +145,8 @@ fun LumaMap(
             )
         }
 
-
-        // Destination marker
         val destinationSource = rememberGeoJsonSource(
-            GeoJsonData.JsonString(route?.destination.toPointGeoJson())
+            GeoJsonData.JsonString(destinationGeoJson)
         )
 
         SymbolLayer(
@@ -114,7 +163,6 @@ fun LumaMap(
             iconIgnorePlacement = const(true)
         )
 
-        // Heading layer
         val headingConeSource = rememberGeoJsonSource(
             GeoJsonData.JsonString(headingConeData)
         )
@@ -126,9 +174,8 @@ fun LumaMap(
             opacity = const(0.25f)
         )
 
-        // User location marker
         val userSource = rememberGeoJsonSource(
-            GeoJsonData.JsonString(userLocation.toGeoJson())
+            GeoJsonData.JsonString(userGeoJson)
         )
 
         CircleLayer(
@@ -148,20 +195,22 @@ fun LumaMap(
 
     val hasLocation = userLocation != null
 
-    LaunchedEffect(mapState, route, hasLocation) {
-        if (route != null && route.points.size >= 2) {
+    LaunchedEffect(mapState, route, alternativeRoutes.size, hasLocation, walkInProgress, cameraCenterTrigger) {
+        if (!walkInProgress && route != null && route.points.size >= 2) {
+            val combinedBounds = (listOf(route) + alternativeRoutes).toCombinedBoundingBox()
+                ?: route.toBoundingBox()
             mapState.animateCameraToBounds(
-                boundingBox = route.toBoundingBox(),
+                boundingBox = combinedBounds,
                 fit = CameraFit(
                     fitPadding = DpPadding(
                         left = 64.dp,
                         top = 120.dp,
                         right = 64.dp,
-                        bottom = 220.dp
+                        bottom = 320.dp
                     )
                 )
             )
-        } else {
+        } else if (route == null) {
             userLocation?.let {
                 mapState.animateCamera(
                     update = CameraUpdate(

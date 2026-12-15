@@ -10,7 +10,8 @@ val GuardiansViewModelFactory = viewModelFactory {
         val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as LumaApplication
         GuardiansViewModel(
             app.container.guardiansRepository,
-            app.container.walkRepository
+            app.container.walkRepository,
+            app.container.authRepository
         )
     }
 }

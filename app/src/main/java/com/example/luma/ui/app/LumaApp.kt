@@ -31,6 +31,7 @@ import com.example.luma.ui.settings.SettingsScreen
 import com.example.luma.ui.auth.SignUpScreen
 import com.example.luma.ui.followSos.FollowSosScreen
 import com.example.luma.ui.map.MapViewModel
+import com.example.luma.ui.profile.ProfileScreen
 
 @Composable
 fun LumaApp(
@@ -44,7 +45,14 @@ fun LumaApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    LaunchedEffect(authState) {
+    val authNavigationKey = when (val state = authState) {
+        AuthState.Loading -> "loading"
+        AuthState.Unauthenticated -> "unauthenticated"
+        is AuthState.Authenticated -> "authenticated:${state.user.documentId}"
+        is AuthState.Error -> "error:${state.message}"
+    }
+
+    LaunchedEffect(authNavigationKey) {
         when (authState) {
             AuthState.Loading -> {
                 navController.navigate("loading") {
@@ -67,9 +75,7 @@ fun LumaApp(
                 }
             }
 
-            is AuthState.Error -> {
-                // We'll handle profile-loading errors separately.
-            }
+            is AuthState.Error -> Unit
         }
     }
 
@@ -95,7 +101,10 @@ fun LumaApp(
             navController = navController,
             startDestination = "loading",
             modifier = Modifier
-                .padding(innerPadding)
+                .padding(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = if (currentRoute == "map") 0.dp else innerPadding.calculateBottomPadding()
+                )
                 .fillMaxWidth(),
             enterTransition = {
                 slideInHorizontally(
@@ -162,14 +171,28 @@ fun LumaApp(
                                 inclusive = false
                             }
                         }
+                    },
+                    bottomOverlayPadding = innerPadding.calculateBottomPadding()
+                )
+            }
+            composable("profile") {
+                ProfileScreen(
+                    onNavigateBack = {
+                        navController.popBackStack()
                     }
                 )
             }
             composable("guardians") {
                 GuardiansScreen(
-                onViewWalk = { walkId ->
-                    navController.navigate("followSos/$walkId")
-                })
+                    onViewWalk = { walkId ->
+                        navController.navigate("followSos/$walkId")
+                    },
+                    onOpenProfile = {
+                        navController.navigate("profile") {
+                            launchSingleTop = true
+                        }
+                    }
+                )
             }
             composable(
                 "followSos/{walkId}",

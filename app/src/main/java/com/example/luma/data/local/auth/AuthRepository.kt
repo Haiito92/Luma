@@ -6,6 +6,7 @@ import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,7 +161,8 @@ class AuthRepository (
                 "id" to user.id,
                 "name" to user.name,
                 "last name" to user.lastName,
-                "email" to user.email
+                "email" to user.email,
+                "photoBase64" to user.photoBase64
             )
 
             usersCollection.document(firebaseUser.uid)
@@ -241,7 +243,8 @@ class AuthRepository (
                     "id" to user.id,
                     "name" to user.name,
                     "last name" to user.lastName,
-                    "email" to user.email
+                    "email" to user.email,
+                    "photoBase64" to user.photoBase64
                 )
 
                 usersCollection.document(firebaseUser.uid)
@@ -263,6 +266,23 @@ class AuthRepository (
                 _authState.value = AuthState.Unauthenticated
                 onResult(Result.failure(exception))
             }
+    }
+
+    suspend fun updateProfilePhoto(photoBase64: String): Result<Unit> {
+        val firebaseUser = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in."))
+        return try {
+            usersCollection.document(firebaseUser.uid)
+                .set(mapOf("photoBase64" to photoBase64), SetOptions.merge())
+                .await()
+
+            val updated = (_currentUser.value ?: LumaUser(documentId = firebaseUser.uid))
+                .copy(photoBase64 = photoBase64)
+            _currentUser.value = updated
+            _authState.value = AuthState.Authenticated(updated)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     fun logout() {
@@ -308,7 +328,8 @@ class AuthRepository (
             id = getLong("id") ?: 0L,
             name = getString("name") ?: "",
             lastName = getString("last name") ?: "",
-            email = getString("email") ?: ""
+            email = getString("email") ?: "",
+            photoBase64 = getString("photoBase64") ?: ""
         )
     }
 }

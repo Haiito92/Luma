@@ -35,11 +35,11 @@ fun LumaDockedSearchBar(
     query: String,
     matches: List<Place>,
     onQueryChange: (String) -> Unit,
-    onMatchSelected: (Place) -> Unit
+    onMatchSelected: (Place) -> Unit,
+    modifier: Modifier = Modifier
 ){
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    // Input field is 56.dp by default
     val inputFieldHeight: Dp = SearchBarDefaults.InputFieldHeight;
     val heightInMax = 6 * inputFieldHeight
 
@@ -51,7 +51,7 @@ fun LumaDockedSearchBar(
     }
     else heightIn = inputFieldHeight
 
-    DockedSearchBar(modifier = Modifier.heightIn(max = heightIn),
+    DockedSearchBar(modifier = modifier.heightIn(max = heightIn),
         inputField = {
             SearchBarDefaults.InputField(
                 modifier = Modifier.height(inputFieldHeight),

@@ -33,7 +33,6 @@ import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
 
-    // Scope to launch coroutine where there is no predifined scopes
     val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
 
     private val db by lazy { FirebaseFirestore.getInstance() }
@@ -43,9 +42,9 @@ class AppContainer(context: Context) {
 
     private val httpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val request = chain.request()
                     .newBuilder()
@@ -92,7 +91,7 @@ class AppContainer(context: Context) {
     }
 
     private val overpassApi = Retrofit.Builder()
-        .baseUrl("https://maps.vk.com/osm/tools/overpass/")
+        .baseUrl("https://overpass-api.de/")
         .client(httpClient)
         .addConverterFactory(
             json.asConverterFactory("application/json".toMediaType())
@@ -130,13 +129,9 @@ class AppContainer(context: Context) {
                         walkRepository.clearActiveWalk()
                     }
 
-                    is AuthState.Loading -> {
-                        // Wait for authentication to resolve
-                    }
+                    is AuthState.Loading -> Unit
 
-                    is AuthState.Error -> {
-                        // Wait for authentication to resolve
-                    }
+                    is AuthState.Error -> Unit
                 }
             }
         }

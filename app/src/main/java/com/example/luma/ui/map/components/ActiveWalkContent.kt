@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.luma.data.local.map.route.RouteStep
 import com.example.luma.ui.map.MapUiState
@@ -47,26 +48,24 @@ fun ActiveWalkContent(
     onSosSent: () -> Unit,
     onSosCanceled: () -> Unit,
     onWalkCanceled: () -> Unit,
-    onWalkFinished: () -> Unit
+    onWalkFinished: () -> Unit,
+    bottomOverlayPadding: Dp = 0.dp
 ) {
     val route =  state.walk.route
-
 
     Column(modifier = Modifier
         .fillMaxWidth()
         .fillMaxHeight()
-        .padding(16.dp),
+        .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomOverlayPadding),
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally) {
 
-        // Directions
         DirectionCard(
             if (route.steps.isNotEmpty()) route.steps[0] else null,
             route.distanceMeters,
             route.durationSeconds
         )
 
-        // Buttons
         WalkButtons(
             state.walk.sosActive,
             onRequestConfirmation,

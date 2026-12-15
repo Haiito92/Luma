@@ -1,5 +1,6 @@
 package com.example.luma.ui.guardians
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -37,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.luma.data.local.auth.LumaUser
 import com.example.luma.data.local.guardian.GuardianRequest
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.ui.app.LumaAppPreviewScaffold
@@ -69,18 +73,22 @@ import kotlinx.coroutines.launch
 @Composable
 fun GuardiansScreen(
     onViewWalk: (String) -> Unit,
+    onOpenProfile: () -> Unit = {},
     viewModel: GuardiansViewModel = viewModel(factory = GuardiansViewModelFactory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val guardiansResult by viewModel.guardiansResult.collectAsStateWithLifecycle()
     val guarded by viewModel.guarded.collectAsStateWithLifecycle()
     val pendingRequests by viewModel.pendingRequests.collectAsStateWithLifecycle()
 
     GuardiansContent(
         state = state,
+        currentUser = currentUser,
         guardiansResult = guardiansResult,
         guardeds = guarded,
         pendingRequests = pendingRequests,
+        onOpenProfile = onOpenProfile,
         onGuardiansTabClick = { viewModel.onTabSelected(GuardiansTab.Guardians) },
         onGuardedTabClick = { viewModel.onTabSelected(GuardiansTab.Guarded) },
         onOpenAddGuardian = viewModel::onOpenAddGuardian,
@@ -102,9 +110,11 @@ fun GuardiansScreen(
 @Composable
 fun GuardiansContent(
     state: GuardiansUiState = GuardiansUiState(),
+    currentUser: LumaUser? = null,
     guardiansResult: GuardiansResult = GuardiansResult.NotSignIn,
     guardeds: List<GuardedUiItemState> = emptyList(),
     pendingRequests: List<GuardianRequest> = emptyList(),
+    onOpenProfile: () -> Unit = {},
     onGuardiansTabClick: () -> Unit = {},
     onGuardedTabClick: () -> Unit = {},
     onOpenAddGuardian: () -> Unit = {},
@@ -146,13 +156,14 @@ fun GuardiansContent(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 TabSelectorButton(
                     text = "Guardians",
                     selected = state.selectedTab == GuardiansTab.Guardians,
                     onClick = onGuardiansTabClick,
-                    showNotification = pendingRequests.isNotEmpty(),
+                    showNotification = false,
                     modifier = Modifier.weight(1f)
                 )
                 TabSelectorButton(
@@ -161,6 +172,10 @@ fun GuardiansContent(
                     onClick = onGuardedTabClick,
                     showNotification = pendingRequests.isNotEmpty(),
                     modifier = Modifier.weight(1f)
+                )
+                ProfileAvatarButton(
+                    currentUser = currentUser,
+                    onClick = onOpenProfile
                 )
             }
 
@@ -226,6 +241,34 @@ fun GuardiansContent(
 }
 
 @Composable
+private fun ProfileAvatarButton(
+    currentUser: LumaUser?,
+    onClick: () -> Unit
+) {
+    val profileFullName = listOfNotNull(
+        currentUser?.name?.takeIf { it.isNotBlank() },
+        currentUser?.lastName?.takeIf { it.isNotBlank() }
+    ).joinToString(" ").ifBlank { "Luma User" }
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp),
+        shape = CircleShape,
+        tonalElevation = 4.dp,
+        shadowElevation = 4.dp,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+    ) {
+        UserAvatar(
+            name = profileFullName,
+            photoBase64 = currentUser?.photoBase64.orEmpty(),
+            backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            size = 44.dp
+        )
+    }
+}
+
+@Composable
 private fun TabSelectorButton(
     text: String,
     selected: Boolean,
@@ -237,20 +280,33 @@ private fun TabSelectorButton(
         Button(
             onClick = onClick,
             modifier = modifier,
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         ) {
             androidx.compose.material3.BadgedBox(badge = { if (showNotification) Badge(containerColor = MaterialTheme.colorScheme.error) }) {
-                Text(text = text, fontWeight = FontWeight.Bold)
+                Text(
+                    text = text,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     } else {
         OutlinedButton(
             onClick = onClick,
             modifier = modifier,
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         ) {
             androidx.compose.material3.BadgedBox(badge = { if (showNotification) Badge(containerColor = MaterialTheme.colorScheme.error) }) {
-                Text(text = text)
+                Text(
+                    text = text,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -312,6 +368,7 @@ fun GuardiansList(
                             name = guardian.fullName,
                             roleLabel = "Trusted guardian",
                             isFavorite = guardian.isFavorite,
+                            photoBase64 = guardian.photoBase64,
                             onToggleFavorite = { onSetFavorite(guardian.linkId, !guardian.isFavorite) },
                             onRequestDelete = { onRequestDelete(guardian.linkId) },
                             onViewWalk = {}
@@ -366,6 +423,7 @@ fun GuardedList(
                     name = guarded.fullName,
                     roleLabel = "Protected contact",
                     isFavorite = guarded.isFavorite,
+                    photoBase64 = guarded.photoBase64,
                     hasActiveWalk = guarded.hasActiveWalk,
                     hasActiveSos = guarded.hasActiveSos,
                     onViewWalk = { onViewWalk(guarded.activeWalkId!!) },
@@ -385,6 +443,7 @@ private fun SwipeToDeleteGuardianCard(
     onToggleFavorite: () -> Unit,
     onRequestDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    photoBase64: String = "",
     hasActiveWalk: Boolean = false,
     hasActiveSos: Boolean = false,
     onViewWalk: () -> Unit
@@ -430,6 +489,7 @@ private fun SwipeToDeleteGuardianCard(
             name = name,
             roleLabel = roleLabel,
             isFavorite = isFavorite,
+            photoBase64 = photoBase64,
             hasActiveWalk = hasActiveWalk,
             hasActiveSos = hasActiveSos,
             onViewWalk = onViewWalk,

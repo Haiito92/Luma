@@ -14,6 +14,7 @@ import com.example.luma.data.local.location.distanceMeters
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansRepository
 import com.example.luma.data.remote.osmr.OsmrApi
+import com.example.luma.utils.isOffRoute
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -159,67 +161,74 @@ class WalkRepository(
         publishJob = appScope.launch {
             var lastSentAt = 0L
             var lastSent: LatLng? = null
+            var lastRerouteAt = 0L
 
             locationRepository.userLocation.filterNotNull().collect { location ->
                 val now = SystemClock.elapsedRealtime()
                 val elapsed = now - lastSentAt
                 val moved = lastSent?.let { it.distanceMeters(location.latLng) >= 10.0 } ?: true
 
-
                 val position = GeoPoint(location.latLng.latitude, location.latLng.longitude)
                 if((elapsed >= 5_000 && moved) || elapsed >= 60_000){
                     lastSentAt = now
                     lastSent = location.latLng
-                    walks.document(walkId).update(
-                        mapOf(
-                            "position" to position,
-                            "positionAt" to FieldValue.serverTimestamp(),
-                        )
-                    )
+                    _activeWalk.update { it?.copy(walkerLocation = location.latLng) }
 
-
-                    var walkRef = walks.document(walkId).get().await()
-
-                    val destinationLocation = walkRef.getGeoPoint("destinationLocation").let {
-                        LatLng(
-                            latitude = it?.latitude ?: 0.0,
-                            longitude = it?.longitude ?: 0.0
-                        )
+                    try {
+                        walks.document(walkId).update(
+                            mapOf(
+                                "position" to position,
+                                "positionAt" to FieldValue.serverTimestamp(),
+                                "heartBeatAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    } catch (e: Exception) {
+                        Log.e("Walk", "Failed to publish position", e)
                     }
 
-                    val routeResult = mapRepository.route(location.latLng, destinationLocation)
+                    val currentWalk = _activeWalk.value ?: return@collect
+                    val shouldReroute = isOffRoute(
+                        location.latLng,
+                        currentWalk.route.points,
+                        thresholdMeters = OFF_ROUTE_THRESHOLD_METERS
+                    ) && (now - lastRerouteAt >= MIN_REROUTE_INTERVAL_MS)
 
+                    if (!shouldReroute) return@collect
+
+                    val routeResult = mapRepository.route(location.latLng, currentWalk.destination.latLng)
                     if(routeResult !is RouteResult.Success) return@collect
 
-
+                    lastRerouteAt = now
                     val route = routeResult.route
 
-                    walks.document(walkId).update(
-                        mapOf(
-                            "distance" to route.distanceMeters,
-                            "duration" to route.durationSeconds,
-                            "points" to route.points.map { point ->
-                                GeoPoint(point.latitude, point.longitude)
-                            },
-                            "steps" to route.steps.map { step ->
-                                mapOf(
-                                    "distanceMeters" to step.distanceMeters,
-                                    "durationSeconds" to step.durationSeconds,
-                                    "streetName" to step.streetName,
-                                    "maneuverType" to step.maneuverType,
-                                    "maneuverModifier" to (step.maneuverModifier ?: ""),
-                                    "location" to GeoPoint(
-                                        step.location.latitude,
-                                        step.location.longitude
+                    try {
+                        walks.document(walkId).update(
+                            mapOf(
+                                "distance" to route.distanceMeters,
+                                "duration" to route.durationSeconds,
+                                "points" to route.points.map { point ->
+                                    GeoPoint(point.latitude, point.longitude)
+                                },
+                                "steps" to route.steps.map { step ->
+                                    mapOf(
+                                        "distanceMeters" to step.distanceMeters,
+                                        "durationSeconds" to step.durationSeconds,
+                                        "streetName" to step.streetName,
+                                        "maneuverType" to step.maneuverType,
+                                        "maneuverModifier" to (step.maneuverModifier ?: ""),
+                                        "location" to GeoPoint(
+                                            step.location.latitude,
+                                            step.location.longitude
+                                        )
                                     )
-                                )
-                            }
-                        )
-                    ).await()
+                                }
+                            )
+                        ).await()
+                    } catch (e: Exception) {
+                        Log.e("Walk", "Failed to update rerouted path", e)
+                    }
 
-                    walkRef = walks.document(walkId).get().await()
-
-                    _activeWalk.update { walkFromDocument(walkRef) }
+                    _activeWalk.update { it?.copy(route = route, walkerLocation = location.latLng) }
                 }
             }
         }
@@ -323,7 +332,9 @@ class WalkRepository(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun guardedWalksUpdates(): Flow<WalksUpdateResult> =
-        authRepository.currentUser.flatMapLatest { me ->
+        authRepository.currentUser
+            .distinctUntilChangedBy { it?.documentId }
+            .flatMapLatest { me ->
             if(me == null) {
                 flowOf(WalksUpdateResult.NotSignedIn)
             }
@@ -423,5 +434,10 @@ class WalkRepository(
             walkerId = walkerId,
             sosActive = sosActive
         )
+    }
+
+    private companion object {
+        const val OFF_ROUTE_THRESHOLD_METERS = 35.0
+        const val MIN_REROUTE_INTERVAL_MS = 15_000L
     }
 }

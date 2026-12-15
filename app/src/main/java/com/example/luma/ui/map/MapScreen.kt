@@ -42,11 +42,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.luma.data.local.location.LatLng
 import com.example.luma.data.local.map.Place
+import com.example.luma.data.local.location.LatLng
 import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.walk.WalkService
 import com.example.luma.ui.app.LumaAppPreviewScaffold
@@ -63,11 +64,13 @@ import com.example.luma.ui.map.components.PlanningWalkContent
 @Composable
 fun MapScreen(
     mapViewModel: MapViewModel,
-    onOpenGuardians: () -> Unit = {}
+    onOpenGuardians: () -> Unit = {},
+    bottomOverlayPadding: Dp = 0.dp
 ){
 
     val state by mapViewModel.state.collectAsStateWithLifecycle()
     val userLocation by mapViewModel.userLocation.collectAsStateWithLifecycle()
+    val cameraCenterTrigger by mapViewModel.cameraCenterTrigger.collectAsStateWithLifecycle()
     val heading by mapViewModel.heading.collectAsStateWithLifecycle()
     val guardiansResult by mapViewModel.guardiansResult.collectAsStateWithLifecycle()
     val invitationAlert by mapViewModel.invitationAlert.collectAsStateWithLifecycle()
@@ -142,7 +145,10 @@ fun MapScreen(
         mapViewModel::onWalkFinished,
         invitationAlert,
         mapViewModel::onDismissInvitationAlert,
-        onOpenGuardians)
+        onOpenGuardians,
+        mapViewModel::onRouteAlternativeSelected,
+        bottomOverlayPadding,
+        cameraCenterTrigger)
 }
 
 @Composable
@@ -162,14 +168,20 @@ fun MapContent(
     onWalkFinished: () -> Unit,
     invitationAlert: InvitationAlert? = null,
     onDismissInvitationAlert: () -> Unit = {},
-    onOpenGuardians: () -> Unit = {}
+    onOpenGuardians: () -> Unit = {},
+    onSelectRouteAlternative: (Int) -> Unit = {},
+    bottomOverlayPadding: Dp = 0.dp,
+    cameraCenterTrigger: Int = 0
 ){
     Box(modifier = Modifier.fillMaxSize()) {
         LumaMap(
             route = state.routeOrNull(),
             walkInProgress = state is MapUiState.WalkInProgress,
             userLocation = userLocation,
-            heading = heading
+            heading = heading,
+            alternativeRoutes = state.alternativeRoutes(),
+            routeLighting = state.selectedRouteLightingOrNull(),
+            cameraCenterTrigger = cameraCenterTrigger
         ) { mapState ->
 
             AnimatedContent(
@@ -180,9 +192,7 @@ fun MapContent(
                         is MapUiState.WalkInProgress -> "active"
                     }
                 },
-                // transitionSpec...
             ) { targetState ->
-                // when block
                 when (targetState) {
                     is MapUiState.SelectingDestination -> {
                         PlanningWalkContent(
@@ -191,7 +201,9 @@ fun MapContent(
                             guardiansResult,
                             onQueryChange,
                             onMatchSelected,
-                            onDestinationConfirmed
+                            onDestinationConfirmed,
+                            onSelectRouteAlternative,
+                            bottomOverlayPadding
                         )
                     }
                     is MapUiState.WalkInProgress -> {
@@ -201,8 +213,9 @@ fun MapContent(
                             onDismissConfirmation,
                             onSosSent,
                             onSosCancel,
-                        onWalkCanceled,
-                            onWalkFinished
+                            onWalkCanceled,
+                            onWalkFinished,
+                            bottomOverlayPadding
                         )
                     }
                 }

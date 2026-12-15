@@ -6,4 +6,5 @@ data class LumaUser(
     val name: String = "",
     val lastName: String = "",
     val email: String = "",
+    val photoBase64: String = "",
 )

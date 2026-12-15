@@ -2,6 +2,8 @@ package com.example.luma.ui.guardians
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.luma.data.local.auth.AuthRepository
+import com.example.luma.data.local.auth.LumaUser
 import com.example.luma.data.local.guardian.AddGuardianResult
 import com.example.luma.data.local.guardian.Guarded
 import com.example.luma.data.local.guardian.GuardedResult
@@ -40,8 +42,11 @@ data class GuardiansUiState(
 
 class GuardiansViewModel(
     private val guardiansRepository: GuardiansRepository,
-    private val walkRepository: WalkRepository
+    private val walkRepository: WalkRepository,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
+
+    val currentUser: StateFlow<LumaUser?> = authRepository.currentUser
 
     private val _state = MutableStateFlow(GuardiansUiState())
     val state: StateFlow<GuardiansUiState> = _state.asStateFlow()
@@ -103,7 +108,8 @@ class GuardiansViewModel(
                     activeWalkId = walk?.id,
                     isFavorite = person.isFavorite,
                     hasActiveWalk = walk != null,
-                    hasActiveSos = walk != null && walk.sosActive
+                    hasActiveSos = walk != null && walk.sosActive,
+                    photoBase64 = person.photoBase64
                 )
             }
             mapped.sortedWith(

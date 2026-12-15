@@ -4,10 +4,12 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.luma.data.local.location.LocationRepository
+import com.example.luma.data.local.map.LightingResult
 import com.example.luma.data.local.map.MapRepository
 import com.example.luma.data.local.map.Place
 import com.example.luma.data.local.map.RouteResult
 import com.example.luma.data.local.map.SearchResult
+import com.example.luma.data.local.map.route.RouteWithLighting
 import com.example.luma.data.local.walk.StartWalkResult
 import com.example.luma.data.local.location.UserLocation
 import com.example.luma.data.local.guardian.Guardian
@@ -25,7 +27,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -42,6 +46,8 @@ class MapViewModel(
 
     val userLocation: StateFlow<UserLocation?> = locationRepository.userLocation
     val heading: StateFlow<Float?> = headingRepository.heading
+
+    val cameraCenterTrigger: StateFlow<Int> = locationRepository.debugLocationVersion
 
     private val _selectionState = MutableStateFlow<MapUiState>(MapUiState.SelectingDestination("", listOf()))
 
@@ -79,6 +85,21 @@ class MapViewModel(
     private var searchJob: Job? = null
 
     private var routeJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            locationRepository.debugLocationVersion.drop(1).collect {
+                searchJob?.cancel()
+                routeJob?.cancel()
+                _selectionState.value = MapUiState.SelectingDestination(
+                    query = "",
+                    matches = emptyList(),
+                    selectedDestination = null,
+                    routeStatus = RouteStatus.Idle
+                )
+            }
+        }
+    }
 
     override fun onCleared() {
         headingRepository.stopListening()
@@ -142,24 +163,81 @@ class MapViewModel(
         if (currentUserLocation == null) return
 
         routeJob = viewModelScope.launch {
-            delay(500.milliseconds)
-            val routeResult = mapRepository.routeWithLighting(currentUserLocation.latLng, match.latLng)
+            val routeResult = mapRepository.routeCandidates(currentUserLocation.latLng, match.latLng)
 
-            val routeStatus = when (routeResult){
-                is RouteWithLightingResult.Success -> {
-
-                    RouteStatus.Ready(routeResult.route)
+            if (routeResult !is RouteResult.Success) {
+                val failureStatus = when (routeResult) {
+                    is RouteResult.NoRoute -> RouteStatus.NoRoute
+                    is RouteResult.NoConnection -> RouteStatus.NoConnection
+                    is RouteResult.ServiceUnavailable -> RouteStatus.Failed
+                    is RouteResult.Success -> return@launch
                 }
-                is RouteWithLightingResult.NoRoute -> RouteStatus.NoRoute
-                is RouteWithLightingResult.NoConnection -> RouteStatus.NoConnection
-                is RouteWithLightingResult.ServiceUnavailable -> RouteStatus.Failed
+                _selectionState.update { current ->
+                    if (current is MapUiState.SelectingDestination && current.selectedDestination == match) {
+                        current.copy(routeStatus = failureStatus)
+                    } else {
+                        current
+                    }
+                }
+                return@launch
+            }
+
+            val initialRoutes = routeResult.alternatives.map { route ->
+                RouteWithLighting(route = route, lightingResult = LightingResult.Loading)
             }
 
             _selectionState.update { current ->
-                // ignore a late answer for a place the user has since changed
-                if (current is MapUiState.SelectingDestination && current.selectedDestination == match)
-                    current.copy(routeStatus = routeStatus)
-                else current
+                if (current is MapUiState.SelectingDestination && current.selectedDestination == match) {
+                    current.copy(
+                        routeStatus = RouteStatus.Ready(
+                            routes = initialRoutes,
+                            selectedRouteIndex = 0,
+                            hasUserSelectedRoute = false
+                        )
+                    )
+                } else {
+                    current
+                }
+            }
+
+            val scoredRoutes = mapRepository.computeLightingForRoutes(routeResult.alternatives)
+            _selectionState.update { current ->
+                if (current is MapUiState.SelectingDestination && current.selectedDestination == match) {
+                    val prevReady = current.routeStatus as? RouteStatus.Ready
+                    val targetIndex = if (prevReady?.hasUserSelectedRoute == true) {
+                        prevReady.selectedRouteIndex
+                    } else {
+                        findRecommendedLitRouteIndex(scoredRoutes)
+                    }
+                    current.copy(
+                        routeStatus = RouteStatus.Ready(
+                            routes = scoredRoutes,
+                            selectedRouteIndex = targetIndex.coerceIn(0, (scoredRoutes.size - 1).coerceAtLeast(0)),
+                            hasUserSelectedRoute = prevReady?.hasUserSelectedRoute == true
+                        )
+                    )
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    fun onRouteAlternativeSelected(index: Int) {
+        _selectionState.update { current ->
+            if (current is MapUiState.SelectingDestination && current.routeStatus is RouteStatus.Ready) {
+                if (index in current.routeStatus.routes.indices) {
+                    current.copy(
+                        routeStatus = current.routeStatus.copy(
+                            selectedRouteIndex = index,
+                            hasUserSelectedRoute = true
+                        )
+                    )
+                } else {
+                    current
+                }
+            } else {
+                current
             }
         }
     }

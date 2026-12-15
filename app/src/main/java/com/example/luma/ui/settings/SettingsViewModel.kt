@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.luma.data.local.SettingsRepository
 import com.example.luma.data.local.auth.AuthRepository
 import com.example.luma.data.local.auth.DeleteAccountResult
+import com.example.luma.data.local.location.DebugLocationPreset
+import com.example.luma.data.local.location.LocationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,12 +14,18 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val locationRepository: LocationRepository
 ) : ViewModel() {
     val shareLocation: StateFlow<Boolean> = settingsRepository.shareLocation
     val nightMode: StateFlow<Boolean> = settingsRepository.nightMode
     val colorBlindnessOptions: List<String> = settingsRepository.colorBlindnessOptions
     val selectedColorBlindness: StateFlow<String> = settingsRepository.selectedColorBlindness
+
+    val activeDebugLocation: StateFlow<DebugLocationPreset?> = locationRepository.debugLocation
+
+    private val _isDebugDialogOpen = MutableStateFlow(false)
+    val isDebugDialogOpen: StateFlow<Boolean> = _isDebugDialogOpen.asStateFlow()
 
     private val _isDeletingAccount = MutableStateFlow(false)
     val isDeletingAccount: StateFlow<Boolean> = _isDeletingAccount.asStateFlow()
@@ -27,7 +35,6 @@ class SettingsViewModel(
 
     fun onShareLocationChanged(enabled: Boolean) {
         settingsRepository.setShareLocation(enabled)
-        // TODO: Activer/désactiver le partage de localisation en arrière-plan
     }
 
     fun onNightModeChanged(enabled: Boolean) {
@@ -40,6 +47,24 @@ class SettingsViewModel(
 
     fun onLogOut() {
         authRepository.logout()
+    }
+
+    fun onOpenDebugLocationDialog() {
+        _isDebugDialogOpen.value = true
+    }
+
+    fun onDismissDebugLocationDialog() {
+        _isDebugDialogOpen.value = false
+    }
+
+    fun onSelectBerlinDebugLocation() {
+        locationRepository.enableBerlinDebugLocation()
+        _isDebugDialogOpen.value = false
+    }
+
+    fun onUseRealDeviceGps() {
+        locationRepository.clearDebugLocation()
+        _isDebugDialogOpen.value = false
     }
 
     fun onDeleteAccount() {

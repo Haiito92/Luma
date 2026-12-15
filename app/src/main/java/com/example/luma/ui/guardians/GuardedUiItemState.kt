@@ -8,4 +8,5 @@ data class GuardedUiItemState(
     val isFavorite: Boolean = false,
     val hasActiveWalk: Boolean = false,
     val hasActiveSos: Boolean = false,
+    val photoBase64: String = "",
 )

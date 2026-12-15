@@ -10,7 +10,8 @@ val SettingsViewModelFactory = viewModelFactory {
         val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as LumaApplication
         SettingsViewModel(
             app.container.settingsRepository,
-            app.container.authRepository
+            app.container.authRepository,
+            app.container.locationRepository
         )
     }
 }

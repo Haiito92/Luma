@@ -13,6 +13,16 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.luma.MainActivity
 import com.example.luma.R
+import java.util.concurrent.ConcurrentHashMap
+
+internal fun detectRemovedLinks(
+    previous: Map<String, String>,
+    current: Map<String, String>,
+    locallyRemovedLinkIds: Set<String>
+): List<Pair<String, String>> =
+    previous.entries
+        .filter { (linkId, _) -> linkId !in current && linkId !in locallyRemovedLinkIds }
+        .map { it.key to it.value }
 
 data class InvitationAlert(
     val id: String,
@@ -25,6 +35,7 @@ class InvitationNotificationHelper(private val context: Context) {
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val locallyRemovedLinkIds = ConcurrentHashMap.newKeySet<String>()
 
     init {
         createNotificationChannel()
@@ -53,38 +64,60 @@ class InvitationNotificationHelper(private val context: Context) {
         return latestAlert
     }
 
-    fun onAcceptedGuardiansSnapshot(userId: String, guardians: List<Guardian>): InvitationAlert? {
-        return trackAcceptedLinks(userId, "walker", guardians.map { it.linkId to it.fullName }, notifyAdded = true)
+    fun markLinkRemovedLocally(linkId: String) {
+        locallyRemovedLinkIds.add(linkId)
     }
 
-    fun onAcceptedGuardedSnapshot(userId: String, guarded: List<Guarded>): InvitationAlert? =
-        trackAcceptedLinks(userId, "guardian", guarded.map { it.linkId to it.fullName })
+    fun unmarkLinkRemovedLocally(linkId: String) {
+        locallyRemovedLinkIds.remove(linkId)
+    }
 
-    private fun trackAcceptedLinks(userId: String, side: String, links: List<Pair<String, String>>, notifyAdded: Boolean = false): InvitationAlert? {
-        val snapshotKey = "$userId:$side:accepted_links"
-        val seededKey = "$userId:$side:seeded_accepted_links"
-        val current = links.associate { it.first to it.second }
+    fun onAcceptedGuardedSnapshot(userId: String, guarded: List<Guarded>): InvitationAlert? {
+        val snapshotKey = "$userId:guarded:accepted_links"
+        val seededKey = "$userId:guarded:seeded_accepted_links"
+        val current = guarded.associate { it.linkId to it.fullName }
+
         if (!prefs.getBoolean(seededKey, false)) {
-            prefs.edit().putStringSet(snapshotKey, current.map { "${it.key}|${it.value}" }.toSet()).putBoolean(seededKey, true).apply()
+            prefs.edit()
+                .putStringSet(snapshotKey, current.map { "${it.key}|${it.value}" }.toSet())
+                .putBoolean(seededKey, true)
+                .apply()
             return null
         }
+
         val previous = prefs.getStringSet(snapshotKey, emptySet()).orEmpty().mapNotNull { entry ->
             val split = entry.split('|', limit = 2)
             if (split.size == 2) split[0] to split[1] else null
         }.toMap()
-        prefs.edit().putStringSet(snapshotKey, current.map { "${it.key}|${it.value}" }.toSet()).apply()
-        val removed = previous.keys - current.keys
-        val added = current.keys - previous.keys
-        val linkId = removed.firstOrNull()
-        val alert = if (linkId != null) {
-            val displayName = previous[linkId].orEmpty()
-            InvitationAlert("$userId:$side:removed:$linkId", "Guardian Link Removed", if (side == "walker") "$displayName removed you from their guarded contacts." else "You are no longer a guardian for $displayName.", "Guardian")
-        } else if (notifyAdded && added.isNotEmpty()) {
-            val addedId = added.first()
-            InvitationAlert("$userId:$side:accepted:$addedId", "Guardian Request Accepted", "${current[addedId]} accepted your request to join your guardians.", "Guardian")
-        } else return null
-        postSystemNotification(alert.id.hashCode(), alert)
-        return alert
+
+        prefs.edit()
+            .putStringSet(snapshotKey, current.map { "${it.key}|${it.value}" }.toSet())
+            .apply()
+
+        val removedByOther = detectRemovedLinks(previous, current, locallyRemovedLinkIds)
+        val disappearedLinkIds = previous.keys - current.keys
+        locallyRemovedLinkIds.removeAll(disappearedLinkIds)
+
+        if (removedByOther.isEmpty()) return null
+
+        val notified = getNotifiedKeys()
+        var latestAlert: InvitationAlert? = null
+
+        for ((linkId, walkerName) in removedByOther) {
+            notified.remove("$userId:pending:$linkId")
+            val displayName = walkerName.ifBlank { "A user" }
+            val alert = InvitationAlert(
+                id = "$userId:removed:$linkId:${System.currentTimeMillis()}",
+                title = "Removed as Guardian",
+                message = "$displayName removed you from their guardians.",
+                invitationType = "Guardian"
+            )
+            postSystemNotification(alert.id.hashCode(), alert)
+            latestAlert = alert
+        }
+
+        saveNotifiedKeys(notified)
+        return latestAlert
     }
 
     private fun getNotifiedKeys(): MutableSet<String> =

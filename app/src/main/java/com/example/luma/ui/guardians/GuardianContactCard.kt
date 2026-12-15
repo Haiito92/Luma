@@ -1,6 +1,7 @@
 package com.example.luma.ui.guardians
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,19 +25,62 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.luma.R
+import com.example.luma.utils.decodeBase64ToImageBitmap
 
 internal fun extractInitials(fullName: String): String {
     val parts = fullName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (parts.isEmpty()) return "?"
     return parts.take(2).joinToString("") { it.first().uppercaseChar().toString() }
+}
+
+@Composable
+fun UserAvatar(
+    name: String,
+    photoBase64: String,
+    backgroundColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    textStyle: TextStyle = MaterialTheme.typography.titleSmall
+) {
+    val imageBitmap = remember(photoBase64) { decodeBase64ToImageBitmap(photoBase64) }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(backgroundColor),
+        contentAlignment = Alignment.Center
+    ) {
+        if (imageBitmap != null) {
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text(
+                text = extractInitials(name),
+                style = textStyle,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+        }
+    }
 }
 
 @Composable
@@ -45,6 +90,7 @@ fun GuardianContactCard(
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    photoBase64: String = "",
     hasActiveWalk: Boolean = false,
     hasActiveSos: Boolean = false,
     onViewWalk: (() -> Unit)
@@ -111,20 +157,12 @@ fun GuardianContactCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(avatarBgColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = extractInitials(name),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = avatarTextColor
-                )
-            }
+            UserAvatar(
+                name = name,
+                photoBase64 = photoBase64,
+                backgroundColor = avatarBgColor,
+                contentColor = avatarTextColor
+            )
 
             Spacer(modifier = Modifier.width(14.dp))
 

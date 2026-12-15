@@ -4,6 +4,7 @@ import androidx.compose.material3.lightColorScheme
 import com.example.luma.data.local.ColorBlindnessMode
 import com.example.luma.data.local.auth.splitDisplayName
 import com.example.luma.data.local.guardian.Guardian
+import com.example.luma.data.local.guardian.detectRemovedLinks
 import com.example.luma.data.local.guardian.sortWithFavoritesFirst
 import com.example.luma.ui.guardians.extractInitials
 import com.example.luma.ui.theme.deuteranopiaPrimaryLight
@@ -70,5 +71,26 @@ class LumaLogicTest {
         assertEquals("A", extractInitials("alice"))
         assertEquals("JP", extractInitials("  Jean   Pierre Dupont "))
         assertEquals("?", extractInitials("   "))
+    }
+
+    @Test
+    fun detectRemovedLinks_notifiesOnlyWhenRemovedByOtherUser() {
+        val previous = mapOf(
+            "link_remote" to "Alice Martin",
+            "link_local" to "Bob Dupont",
+            "link_kept" to "Charlie Bernard"
+        )
+        val current = mapOf(
+            "link_kept" to "Charlie Bernard",
+            "link_new" to "Diane Moreau"
+        )
+
+        val removed = detectRemovedLinks(
+            previous = previous,
+            current = current,
+            locallyRemovedLinkIds = setOf("link_local")
+        )
+
+        assertEquals(listOf("link_remote" to "Alice Martin"), removed)
     }
 }

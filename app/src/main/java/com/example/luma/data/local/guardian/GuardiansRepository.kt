@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.luma.data.local.auth.AuthRepository
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -16,9 +17,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -48,12 +50,6 @@ class GuardiansRepository(
     private val users by lazy { db.collection("user") }
     private val links by lazy { db.collection("links") }
     private val notificationHelper = InvitationNotificationHelper(context)
-    private val favoriteOverridesPrefs = context.applicationContext.getSharedPreferences(
-        FAVORITE_OVERRIDES_PREFS,
-        Context.MODE_PRIVATE
-    )
-
-    private val _favoriteOverrides = MutableStateFlow(loadFavoriteOverrides())
 
     private val _latestInvitationAlert = MutableStateFlow<InvitationAlert?>(null)
     val latestInvitationAlert: StateFlow<InvitationAlert?> = _latestInvitationAlert.asStateFlow()
@@ -92,10 +88,6 @@ class GuardiansRepository(
     }
 
     suspend fun setFavorite(linkId: String, isWalkerSide: Boolean, isFavorite: Boolean) {
-        val uid = authRepository.currentUser.value?.documentId.orEmpty()
-        val key = overrideKey(uid, isWalkerSide, linkId)
-        saveFavoriteOverride(key, isFavorite)
-
         val field = if (isWalkerSide) FIELD_FAVORITE_FOR_WALKER else FIELD_FAVORITE_FOR_GUARDIAN
         try {
             links.document(linkId).update(field, isFavorite).await()
@@ -141,7 +133,9 @@ class GuardiansRepository(
     }
 
     private fun pendingRequestsUpdates(): Flow<PendingRequestsResult> =
-        authRepository.currentUser.flatMapLatest { me ->
+        authRepository.currentUser
+            .distinctUntilChangedBy { it?.documentId }
+            .flatMapLatest { me ->
             if (me == null) {
                 flowOf(PendingRequestsResult.NotSignIn)
             } else {
@@ -202,123 +196,163 @@ class GuardiansRepository(
         return try {
             val linkDoc = links.document(linkId)
             if (linkDoc.get().await().exists()) {
+                notificationHelper.markLinkRemovedLocally(linkId)
                 linkDoc.delete().await()
             }
-            removeFavoriteOverridesForLink(linkId)
             Result.success(Unit)
         } catch (e: Exception) {
+            notificationHelper.unmarkLinkRemovedLocally(linkId)
             Log.e("Remove Guardian", "Failed to remove link $linkId", e)
             Result.failure(e)
         }
     }
 
     private fun guardiansUpdates(): Flow<GuardiansResult> =
-        authRepository.currentUser.flatMapLatest { me ->
-            if (me == null) {
-                flowOf(GuardiansResult.NotSignIn)
-            } else {
-                val remoteFlow = callbackFlow<Result<List<Guardian>>> {
-                    val registration = links
-                        .whereEqualTo("walkerId", me.documentId)
-                        .whereEqualTo("status", "accepted")
-                        .addSnapshotListener { snapshot, exception ->
-                            if (exception != null || snapshot == null) {
-                                trySend(Result.failure(exception ?: IllegalStateException("Snapshot null")))
-                                return@addSnapshotListener
+        authRepository.currentUser
+            .distinctUntilChangedBy { it?.documentId }
+            .flatMapLatest { me ->
+                if (me == null) {
+                    flowOf(GuardiansResult.NotSignIn)
+                } else {
+                    val remoteFlow = callbackFlow<Result<List<Guardian>>> {
+                        val registration = links
+                            .whereEqualTo("walkerId", me.documentId)
+                            .whereEqualTo("status", "accepted")
+                            .addSnapshotListener { snapshot, exception ->
+                                if (exception != null || snapshot == null) {
+                                    trySend(Result.failure(exception ?: IllegalStateException("Snapshot null")))
+                                    return@addSnapshotListener
+                                }
+
+                                val rawGuardians = snapshot.documents.map { doc ->
+                                    Guardian(
+                                        fullName = doc.getString("guardianFullName").orEmpty(),
+                                        id = doc.getString("guardianId").orEmpty(),
+                                        linkId = doc.id,
+                                        isFavorite = doc.getBoolean(FIELD_FAVORITE_FOR_WALKER) ?: false
+                                    )
+                                }
+
+                                trySend(Result.success(rawGuardians))
                             }
 
-                            val rawGuardians = snapshot.documents.map { doc ->
-                                Guardian(
-                                    fullName = doc.getString("guardianFullName").orEmpty(),
-                                    id = doc.getString("guardianId").orEmpty(),
-                                    linkId = doc.id,
-                                    isFavorite = doc.getBoolean(FIELD_FAVORITE_FOR_WALKER) ?: false
-                                )
-                            }
+                        awaitClose { registration.remove() }
+                    }
 
-                            notificationHelper.onAcceptedGuardiansSnapshot(me.documentId, rawGuardians)?.let { alert ->
-                                _latestInvitationAlert.value = alert
-                            }
-
-                            trySend(Result.success(rawGuardians))
-                        }
-
-                    awaitClose { registration.remove() }
-                }
-
-                combine(remoteFlow, _favoriteOverrides) { remoteResult, overrides ->
-                    remoteResult.fold(
-                        onSuccess = { rawGuardians ->
-                            val resolved = sortWithFavoritesFirst(
-                                items = rawGuardians.map { guardian ->
-                                    val key = overrideKey(me.documentId, isWalkerSide = true, guardian.linkId)
-                                    val effectiveFavorite = overrides[key] ?: guardian.isFavorite
-                                    guardian.copy(isFavorite = effectiveFavorite)
-                                },
-                                isFavorite = { it.isFavorite },
-                                name = { it.fullName }
-                            )
-                            GuardiansResult.Success(resolved)
-                        },
-                        onFailure = { GuardiansResult.Failed }
-                    )
+                    remoteFlow.flatMapLatest { remoteResult ->
+                        remoteResult.fold(
+                            onSuccess = { rawGuardians ->
+                                if (rawGuardians.isEmpty()) {
+                                    flowOf(GuardiansResult.Success(emptyList()))
+                                } else {
+                                    observeUserPhotos(rawGuardians.map { it.id }).map { photos ->
+                                        val resolved = sortWithFavoritesFirst(
+                                            items = rawGuardians.map { guardian ->
+                                                guardian.copy(photoBase64 = photos[guardian.id].orEmpty())
+                                            },
+                                            isFavorite = { it.isFavorite },
+                                            name = { it.fullName }
+                                        )
+                                        GuardiansResult.Success(resolved)
+                                    }
+                                }
+                            },
+                            onFailure = { flowOf(GuardiansResult.Failed) }
+                        )
+                    }
                 }
             }
-        }
 
     private fun guardedUpdates(): Flow<GuardedResult> =
-        authRepository.currentUser.flatMapLatest { me ->
-            if (me == null) {
-                flowOf(GuardedResult.NotSignIn)
-            } else {
-                val remoteFlow = callbackFlow<Result<List<Guarded>>> {
-                    val registration = links
-                        .whereEqualTo("guardianId", me.documentId)
-                        .whereEqualTo("status", "accepted")
-                        .addSnapshotListener { snapshot, exception ->
-                            if (exception != null || snapshot == null) {
-                                trySend(Result.failure(exception ?: IllegalStateException("Snapshot null")))
-                                return@addSnapshotListener
+        authRepository.currentUser
+            .distinctUntilChangedBy { it?.documentId }
+            .flatMapLatest { me ->
+                if (me == null) {
+                    flowOf(GuardedResult.NotSignIn)
+                } else {
+                    val remoteFlow = callbackFlow<Result<List<Guarded>>> {
+                        val registration = links
+                            .whereEqualTo("guardianId", me.documentId)
+                            .whereEqualTo("status", "accepted")
+                            .addSnapshotListener { snapshot, exception ->
+                                if (exception != null || snapshot == null) {
+                                    trySend(Result.failure(exception ?: IllegalStateException("Snapshot null")))
+                                    return@addSnapshotListener
+                                }
+
+                                val rawGuarded = snapshot.documents.map { doc ->
+                                    Guarded(
+                                        walkerId = doc.getString("walkerId").orEmpty(),
+                                        fullName = doc.getString("walkerFullName").orEmpty(),
+                                        linkId = doc.id,
+                                        isFavorite = doc.getBoolean(FIELD_FAVORITE_FOR_GUARDIAN) ?: false
+                                    )
+                                }
+
+                                notificationHelper.onAcceptedGuardedSnapshot(me.documentId, rawGuarded)?.let { alert ->
+                                    _latestInvitationAlert.value = alert
+                                }
+
+                                trySend(Result.success(rawGuarded))
                             }
 
-                            val rawGuarded = snapshot.documents.map { doc ->
-                                Guarded(
-                                    walkerId = doc.getString("walkerId").orEmpty(),
-                                    fullName = doc.getString("walkerFullName").orEmpty(),
-                                    linkId = doc.id,
-                                    isFavorite = doc.getBoolean(FIELD_FAVORITE_FOR_GUARDIAN) ?: false
-                                )
-                            }
+                        awaitClose { registration.remove() }
+                    }
 
-                            notificationHelper.onAcceptedGuardedSnapshot(me.documentId, rawGuarded)?.let { alert ->
-                                _latestInvitationAlert.value = alert
-                            }
-
-                            trySend(Result.success(rawGuarded))
-                        }
-
-                    awaitClose { registration.remove() }
-                }
-
-                combine(remoteFlow, _favoriteOverrides) { remoteResult, overrides ->
-                    remoteResult.fold(
-                        onSuccess = { rawGuarded ->
-                            val resolved = sortWithFavoritesFirst(
-                                items = rawGuarded.map { guarded ->
-                                    val key = overrideKey(me.documentId, isWalkerSide = false, guarded.linkId)
-                                    val effectiveFavorite = overrides[key] ?: guarded.isFavorite
-                                    guarded.copy(isFavorite = effectiveFavorite)
-                                },
-                                isFavorite = { it.isFavorite },
-                                name = { it.fullName }
-                            )
-                            GuardedResult.Success(resolved)
-                        },
-                        onFailure = { GuardedResult.Failed }
-                    )
+                    remoteFlow.flatMapLatest { remoteResult ->
+                        remoteResult.fold(
+                            onSuccess = { rawGuarded ->
+                                if (rawGuarded.isEmpty()) {
+                                    flowOf(GuardedResult.Success(emptyList()))
+                                } else {
+                                    observeUserPhotos(rawGuarded.map { it.walkerId }).map { photos ->
+                                        val resolved = sortWithFavoritesFirst(
+                                            items = rawGuarded.map { guarded ->
+                                                guarded.copy(photoBase64 = photos[guarded.walkerId].orEmpty())
+                                            },
+                                            isFavorite = { it.isFavorite },
+                                            name = { it.fullName }
+                                        )
+                                        GuardedResult.Success(resolved)
+                                    }
+                                }
+                            },
+                            onFailure = { flowOf(GuardedResult.Failed) }
+                        )
+                    }
                 }
             }
+
+    private fun observeUserPhotos(userIds: List<String>): Flow<Map<String, String>> {
+        val distinctIds = userIds.filter { it.isNotBlank() }.distinct()
+        if (distinctIds.isEmpty()) return flowOf(emptyMap())
+
+        val chunkFlows = distinctIds.chunked(FIRESTORE_WHERE_IN_LIMIT).map { chunk ->
+            callbackFlow<Map<String, String>> {
+                val registration = users
+                    .whereIn(FieldPath.documentId(), chunk)
+                    .addSnapshotListener { snapshot, exception ->
+                        if (exception != null || snapshot == null) {
+                            trySend(emptyMap())
+                            return@addSnapshotListener
+                        }
+                        val chunkPhotos = snapshot.documents.associate { doc ->
+                            doc.id to doc.getString("photoBase64").orEmpty()
+                        }
+                        trySend(chunkPhotos)
+                    }
+                awaitClose { registration.remove() }
+            }
         }
+
+        return if (chunkFlows.size == 1) {
+            chunkFlows.first()
+        } else {
+            combine(chunkFlows) { maps ->
+                maps.fold(emptyMap()) { acc, next -> acc + next }
+            }
+        }
+    }
 
     suspend fun getAllGuardiansIds(): List<String> {
         val me = authRepository.currentUser.value ?: return emptyList()
@@ -347,33 +381,9 @@ class GuardiansRepository(
             .mapNotNull { it.getString("guardianId") }
     }
 
-    private fun overrideKey(uid: String, isWalkerSide: Boolean, linkId: String): String {
-        val side = if (isWalkerSide) "walker" else "guardian"
-        return "$uid:$side:$linkId"
-    }
-
-    private fun loadFavoriteOverrides(): Map<String, Boolean> =
-        favoriteOverridesPrefs.all.mapNotNull { (key, value) ->
-            (value as? Boolean)?.let { key to it }
-        }.toMap()
-
-    private fun saveFavoriteOverride(key: String, value: Boolean) {
-        favoriteOverridesPrefs.edit().putBoolean(key, value).apply()
-        _favoriteOverrides.update { it + (key to value) }
-    }
-
-    private fun removeFavoriteOverridesForLink(linkId: String) {
-        val matchingKeys = _favoriteOverrides.value.keys.filter { it.endsWith(":$linkId") }
-        if (matchingKeys.isEmpty()) return
-        val editor = favoriteOverridesPrefs.edit()
-        matchingKeys.forEach { editor.remove(it) }
-        editor.apply()
-        _favoriteOverrides.update { it - matchingKeys.toSet() }
-    }
-
     private companion object {
         const val FIELD_FAVORITE_FOR_WALKER = "isFavoriteForWalker"
         const val FIELD_FAVORITE_FOR_GUARDIAN = "isFavoriteForGuardian"
-        const val FAVORITE_OVERRIDES_PREFS = "luma_favorite_overrides"
+        const val FIRESTORE_WHERE_IN_LIMIT = 10
     }
 }

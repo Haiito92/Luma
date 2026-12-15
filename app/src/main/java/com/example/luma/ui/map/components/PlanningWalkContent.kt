@@ -1,10 +1,12 @@
 package com.example.luma.ui.map.components
 
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,10 +29,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,18 +45,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.luma.data.local.map.Place
 import com.example.luma.data.local.guardian.Guardian
 import com.example.luma.data.local.guardian.GuardiansResult
 import com.example.luma.data.local.map.LightingResult
 import com.example.luma.data.local.map.route.RouteLighting
+import com.example.luma.data.local.map.route.RouteWithLighting
 import com.example.luma.ui.components.LumaDockedSearchBar
 import com.example.luma.ui.map.MapUiState
+import com.example.luma.ui.map.RouteStatus
+import com.example.luma.ui.map.findRecommendedLitRouteIndex
 import com.example.luma.utils.formatDistance
 import com.example.luma.utils.formatTime
 import org.maplibre.compose.map.MapState
@@ -71,52 +82,61 @@ fun PlanningWalkContent(
     guardiansResult: GuardiansResult,
     onQueryChange: (String) -> Unit,
     onMatchSelected: (Place) -> Unit,
-    onDestinationConfirmed: (List<Guardian>) -> Unit
+    onDestinationConfirmed: (List<Guardian>) -> Unit,
+    onSelectRouteAlternative: (Int) -> Unit = {},
+    bottomOverlayPadding: Dp = 0.dp
 ) {
 
     var showSelectGuardiansDialog by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .fillMaxHeight()
-        .padding(8.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + bottomOverlayPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        LumaDockedSearchBar(state.query, state.matches, onQueryChange, onMatchSelected)
+        LumaDockedSearchBar(
+            query = state.query,
+            matches = state.matches,
+            onQueryChange = onQueryChange,
+            onMatchSelected = onMatchSelected,
+            modifier = Modifier.fillMaxWidth()
+        )
 
-        Column(modifier = Modifier
-            .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(modifier = Modifier
+        Box(
+            modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp),
-            ) {
+                .weight(1f)
+        ) {
+            ScaleBar(
+                metersPerDp = { mapLibreState.viewport?.metersPerDpAtCenter ?: 0.0 },
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+            CompassButton(modifier = Modifier.align(Alignment.TopEnd))
+            MaplibreLogo(Modifier.align(Alignment.BottomStart))
+            ExpandingAttributionButton(
+                modifier = Modifier.align(Alignment.BottomEnd),
+                contentAlignment = Alignment.BottomEnd,
+            )
+        }
 
-                ScaleBar(
-                    metersPerDp = { mapLibreState.viewport?.metersPerDpAtCenter ?: 0.0 }, // (1)!
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                )
-                CompassButton(modifier = Modifier.align(Alignment.TopEnd))
-                // ZoomButtons(Modifier.align(Alignment.CenterEnd))
-                MaplibreLogo(Modifier.align(Alignment.BottomStart))
-                ExpandingAttributionButton(
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                    contentAlignment = Alignment.BottomEnd,
-                )
-            }
-            val readyRoute = state.readyRoute
-            if (readyRoute != null){
-                DestinationConfirmationCard(
-                    distanceMeters = readyRoute.distanceMeters,
-                    durationSeconds = readyRoute.durationSeconds,
-                    lightingResult = state.lightingResult,
-                    canConfirm = state.canConfirm,
-                    onConfirm = { showSelectGuardiansDialog = true }
-                )
-            }
+        val readyStatus = state.routeStatus as? RouteStatus.Ready
+        val readyRoute = state.readyRoute
+        if (readyRoute != null && readyStatus != null) {
+            DestinationConfirmationCard(
+                distanceMeters = readyRoute.distanceMeters,
+                durationSeconds = readyRoute.durationSeconds,
+                lightingResult = state.lightingResult,
+                canConfirm = state.canConfirm,
+                onConfirm = { showSelectGuardiansDialog = true },
+                routes = readyStatus.routes,
+                selectedRouteIndex = readyStatus.selectedRouteIndex,
+                onSelectRouteAlternative = onSelectRouteAlternative
+            )
+        } else if (state.selectedDestination != null) {
+            RouteStatusCard(state.routeStatus)
         }
     }
 
@@ -137,12 +157,61 @@ fun PlanningWalkContent(
 }
 
 @Composable
+private fun RouteStatusCard(routeStatus: RouteStatus) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (routeStatus == RouteStatus.Loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp
+                )
+            }
+            val message = when (routeStatus) {
+                RouteStatus.Loading -> "Calculating walking routes..."
+                RouteStatus.NoRoute -> "No walking route found for this destination."
+                RouteStatus.NoConnection -> "No internet connection. Check your network."
+                RouteStatus.NoLocation -> "Waiting for your GPS location..."
+                RouteStatus.Failed -> "Routing service busy. Please select the destination again."
+                else -> ""
+            }
+            if (message.isNotEmpty()) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (routeStatus == RouteStatus.Failed || routeStatus == RouteStatus.NoConnection || routeStatus == RouteStatus.NoRoute) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun DestinationConfirmationCard(
     distanceMeters: Double,
     durationSeconds: Double,
     lightingResult: LightingResult,
     canConfirm: Boolean,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    routes: List<RouteWithLighting> = emptyList(),
+    selectedRouteIndex: Int = 0,
+    onSelectRouteAlternative: (Int) -> Unit = {}
 ){
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -157,10 +226,9 @@ fun DestinationConfirmationCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -168,19 +236,164 @@ fun DestinationConfirmationCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = "Your journey",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
                         text = "Review your trip before starting",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            if (routes.size == 1) {
+                Text(
+                    text = if (distanceMeters < 400.0) {
+                        "Trip is too short for multiple route options."
+                    } else {
+                        "Only one practical walking route found for this trip."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (routes.size > 1) {
+                val fastestIndex = routes.indices.minByOrNull { routes[it].route.durationSeconds } ?: 0
+                val recommendedLitIndex = findRecommendedLitRouteIndex(routes)
+                val anyKnownLighting = routes.any { item ->
+                    val lighting = (item.lightingResult as? LightingResult.Available)?.lighting
+                    lighting != null && (lighting.litDistanceMeters > 0.0 || lighting.unlitDistanceMeters > 0.0)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    routes.forEachIndexed { index, option ->
+                        val minutes = (option.route.durationSeconds / 60.0).roundToInt().coerceAtLeast(1)
+                        val distanceLabel = formatDistance(option.route.distanceMeters)
+                        val title = when {
+                            anyKnownLighting && index == recommendedLitIndex -> "Best lit"
+                            index == fastestIndex -> "Fastest"
+                            else -> "Option ${index + 1}"
+                        }
+                        val lightingDetail = when (val lr = option.lightingResult) {
+                            is LightingResult.Loading -> "Checking light..."
+                            is LightingResult.Unavailable -> "Light N/A"
+                            is LightingResult.Available -> {
+                                val lighting = lr.lighting
+                                if (lighting.litDistanceMeters > 0.0 || lighting.unlitDistanceMeters > 0.0) {
+                                    "${lighting.litPercentage.roundToInt()}% lit · ${lighting.unlitPercentage.roundToInt()}% unlit"
+                                } else {
+                                    "100% unknown"
+                                }
+                            }
+                        }
+                        val isSelected = index == selectedRouteIndex
+                        val optionBg = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        }
+                        val optionContentColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                        val optionBorder = if (isSelected) {
+                            null
+                        } else {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        }
+
+                        Surface(
+                            onClick = { onSelectRouteAlternative(index) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = optionBg,
+                            contentColor = optionContentColor,
+                            border = optionBorder
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$minutes min · $distanceLabel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = lightingDetail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val availableLighting = (option.lightingResult as? LightingResult.Available)?.lighting
+                                if (availableLighting != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp)),
+                                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                    ) {
+                                        if (availableLighting.litPercentage > 0.0) {
+                                            Box(
+                                                Modifier
+                                                    .weight(availableLighting.litPercentage.toFloat())
+                                                    .fillMaxHeight()
+                                                    .background(MaterialTheme.colorScheme.tertiary)
+                                            )
+                                        }
+                                        if (availableLighting.unlitPercentage > 0.0) {
+                                            Box(
+                                                Modifier
+                                                    .weight(availableLighting.unlitPercentage.toFloat())
+                                                    .fillMaxHeight()
+                                                    .background(MaterialTheme.colorScheme.error)
+                                            )
+                                        }
+                                        if (availableLighting.unknownPercentage > 0.0) {
+                                            Box(
+                                                Modifier
+                                                    .weight(availableLighting.unknownPercentage.toFloat())
+                                                    .fillMaxHeight()
+                                                    .background(
+                                                        if (isSelected) {
+                                                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)
+                                                        } else {
+                                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                                        }
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -188,7 +401,6 @@ fun DestinationConfirmationCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // Journey information
             val distanceString = formatDistance(distanceMeters)
 
             val arrivalTime = LocalTime.now()
@@ -198,9 +410,8 @@ fun DestinationConfirmationCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Distance
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -210,27 +421,26 @@ fun DestinationConfirmationCard(
                             imageVector = Icons.Default.Route,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
 
                         Text(
                             text = "DISTANCE",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Text(
                         text = distanceString,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
-                // Estimated arrival
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -240,19 +450,19 @@ fun DestinationConfirmationCard(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
 
                         Text(
                             text = "EST. ARRIVAL",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Text(
                         text = formatTime(arrivalTime),
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -263,6 +473,23 @@ fun DestinationConfirmationCard(
             )
 
             when (lightingResult) {
+                is LightingResult.Loading -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = "Loading street lighting...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 is LightingResult.Available -> {
                     RouteLightingSummary(
                         lighting = lightingResult.lighting
@@ -282,18 +509,17 @@ fun DestinationConfirmationCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // Confirmation button
             Button(
                 onClick = onConfirm,
                 enabled = canConfirm,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .height(48.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Text(
                     text = "Choose guardians",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
 
@@ -317,7 +543,7 @@ fun RouteLightingSummary(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = "Street lighting",
@@ -363,13 +589,28 @@ fun RouteLightingSummary(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            CompactLightingLegend("Lit", lighting.litPercentage, colors.tertiary)
-            CompactLightingLegend("Unlit", lighting.unlitPercentage, colors.error)
-            CompactLightingLegend("Unknown", lighting.unknownPercentage, colors.outline)
+            CompactLightingLegend(
+                label = "Lit",
+                percentage = lighting.litPercentage,
+                distanceMeters = lighting.litDistanceMeters,
+                color = colors.tertiary
+            )
+            CompactLightingLegend(
+                label = "Unlit",
+                percentage = lighting.unlitPercentage,
+                distanceMeters = lighting.unlitDistanceMeters,
+                color = colors.error
+            )
+            CompactLightingLegend(
+                label = "Unknown",
+                percentage = lighting.unknownPercentage,
+                distanceMeters = lighting.unknownDistanceMeters,
+                color = colors.outline
+            )
         }
 
         Text(
-            text = "Based on available OpenStreetMap data. Unknown doesn't mean unlit.",
+            text = "Based on OpenStreetMap data. Unknown doesn't mean unlit.",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant
         )
@@ -380,6 +621,7 @@ fun RouteLightingSummary(
 private fun CompactLightingLegend(
     label: String,
     percentage: Double,
+    distanceMeters: Double,
     color: Color
 ) {
     Row(
@@ -393,8 +635,10 @@ private fun CompactLightingLegend(
         )
 
         Text(
-            text = "$label ${percentage.roundToInt()}%",
-            style = MaterialTheme.typography.labelSmall
+            text = "$label ${percentage.roundToInt()}% (${formatDistance(distanceMeters)})",
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
