@@ -74,6 +74,7 @@ import java.time.LocalTime
 import kotlin.collections.minus
 import kotlin.collections.plus
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalLocale
 
 @Composable
 fun PlanningWalkContent(
@@ -263,12 +264,21 @@ fun DestinationConfirmationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else if (routes.size > 1) {
-                val fastestIndex = routes.indices.minByOrNull { routes[it].route.durationSeconds } ?: 0
-                val recommendedLitIndex = findRecommendedLitRouteIndex(routes)
-                val anyKnownLighting = routes.any { item ->
-                    val lighting = (item.lightingResult as? LightingResult.Available)?.lighting
-                    lighting != null && (lighting.litDistanceMeters > 0.0 || lighting.unlitDistanceMeters > 0.0)
-                }
+                val fastestIndex = routes.indices.minByOrNull {
+                    routes[it].route.durationSeconds
+                } ?: 0
+
+                val recommendedLitIndex = routes.indices
+                    .filter { index ->
+                        val lighting = routes[index].lightingResult as? LightingResult.Available
+                        lighting != null &&
+                                (lighting.lighting.litDistanceMeters > 0.0 ||
+                                        lighting.lighting.unlitDistanceMeters > 0.0)
+                    }
+                    .maxByOrNull { index ->
+                        (routes[index].lightingResult as LightingResult.Available)
+                            .lighting.litPercentage
+                    }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -278,8 +288,8 @@ fun DestinationConfirmationCard(
                         val minutes = (option.route.durationSeconds / 60.0).roundToInt().coerceAtLeast(1)
                         val distanceLabel = formatDistance(option.route.distanceMeters)
                         val title = when {
-                            anyKnownLighting && index == recommendedLitIndex -> "Best lit"
                             index == fastestIndex -> "Fastest"
+                            index == recommendedLitIndex -> "Best lit"
                             else -> "Option ${index + 1}"
                         }
                         val lightingDetail = when (val lr = option.lightingResult) {
@@ -288,7 +298,7 @@ fun DestinationConfirmationCard(
                             is LightingResult.Available -> {
                                 val lighting = lr.lighting
                                 if (lighting.litDistanceMeters > 0.0 || lighting.unlitDistanceMeters > 0.0) {
-                                    "${lighting.litPercentage.roundToInt()}% lit · ${lighting.unlitPercentage.roundToInt()}% unlit"
+                                    "${"%.1f".format(LocalLocale.current.platformLocale, lighting.litPercentage)}% lit · ${"%.1f".format(LocalLocale.current.platformLocale, lighting.unlitPercentage)}% unlit"
                                 } else {
                                     "100% unknown"
                                 }
@@ -635,7 +645,7 @@ private fun CompactLightingLegend(
         )
 
         Text(
-            text = "$label ${percentage.roundToInt()}% (${formatDistance(distanceMeters)})",
+            text = "$label ${"%.1f".format(LocalLocale.current.platformLocale, percentage)}%",
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

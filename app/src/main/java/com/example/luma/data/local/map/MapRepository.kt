@@ -247,26 +247,14 @@ class MapRepository(
         }
     }
 
-    suspend fun getLightingData(
-        bounds: BoundingBox
-    ): List<RoadLighting> {
-        val bbox = "${bounds.south},${bounds.west},${bounds.north},${bounds.east}"
-
-        val query = """
-            [out:json][timeout:12];
-            way["highway"]["lit"]($bbox);
-            out geom;
-        """.trimIndent()
-
-        val centerLon = (bounds.west + bounds.east) / 2.0
-        val response = queryOverpassWithFallback(query, centerLon)
-
-        return response.elements.mapNotNull { element ->
-            element.toRoadLighting()
-        }
+    suspend fun computeRecommendedRouteOptions(
+        routes: List<Route>
+    ): List<RouteWithLighting> {
+        val scoredRoutes = computeLightingForRoutes(routes)
+        return selectRouteOptions(scoredRoutes)
     }
 
-    suspend fun computeLightingForRoutes(
+    private suspend fun computeLightingForRoutes(
         routes: List<Route>
     ): List<RouteWithLighting> {
         if (routes.isEmpty()) return emptyList()
@@ -302,25 +290,24 @@ class MapRepository(
         }
     }
 
-    suspend fun routeWithLighting(
-        from: LatLng,
-        to: LatLng
-    ): RouteWithLightingResult {
-        return when (val routeResult = route(from, to)) {
-            is RouteResult.Success -> {
-                val scored = computeLightingForRoutes(listOf(routeResult.route)).first()
-                RouteWithLightingResult.Success(scored)
+    private fun selectRouteOptions(
+        routes: List<RouteWithLighting>
+    ): List<RouteWithLighting> {
+        val fastest = routes.minByOrNull { it.route.durationSeconds }
+            ?: return emptyList()
+
+        val mostIlluminated = routes
+            .filter { it.lightingResult is LightingResult.Available }
+            .maxByOrNull { route ->
+                (route.lightingResult as LightingResult.Available)
+                    .lighting.litPercentage
             }
 
-            is RouteResult.NoRoute ->
-                RouteWithLightingResult.NoRoute
-
-            is RouteResult.NoConnection ->
-                RouteWithLightingResult.NoConnection
-
-            is RouteResult.ServiceUnavailable ->
-                RouteWithLightingResult.ServiceUnavailable
+        if (mostIlluminated == null || mostIlluminated.route == fastest.route) {
+            return listOf(fastest)
         }
+
+        return listOf(fastest, mostIlluminated)
     }
 
     private suspend fun getLightingDatasetForRoutes(routes: List<Route>): LightingDataset {

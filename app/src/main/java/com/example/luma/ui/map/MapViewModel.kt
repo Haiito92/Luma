@@ -182,9 +182,12 @@ class MapViewModel(
                 return@launch
             }
 
-            val initialRoutes = routeResult.alternatives.map { route ->
-                RouteWithLighting(route = route, lightingResult = LightingResult.Loading)
-            }
+            val initialRoutes = listOf(
+                RouteWithLighting(
+                    route = routeResult.route,
+                    lightingResult = LightingResult.Loading
+                )
+            )
 
             _selectionState.update { current ->
                 if (current is MapUiState.SelectingDestination && current.selectedDestination == match) {
@@ -200,20 +203,38 @@ class MapViewModel(
                 }
             }
 
-            val scoredRoutes = mapRepository.computeLightingForRoutes(routeResult.alternatives)
+            val finalOptions = mapRepository.computeRecommendedRouteOptions(
+                routeResult.alternatives
+            )
+
             _selectionState.update { current ->
-                if (current is MapUiState.SelectingDestination && current.selectedDestination == match) {
+                if (current is MapUiState.SelectingDestination &&
+                    current.selectedDestination == match
+                ) {
                     val prevReady = current.routeStatus as? RouteStatus.Ready
-                    val targetIndex = if (prevReady?.hasUserSelectedRoute == true) {
-                        prevReady.selectedRouteIndex
-                    } else {
-                        findRecommendedLitRouteIndex(scoredRoutes)
-                    }
+
+                    // Preserve the user's selection if that route is still available.
+                    val previouslySelectedRoute = prevReady
+                        ?.routes
+                        ?.getOrNull(prevReady.selectedRouteIndex)
+                        ?.route
+
+                    val preservedIndex = previouslySelectedRoute?.let { selectedRoute ->
+                        finalOptions.indexOfFirst { it.route == selectedRoute }
+                    } ?: -1
+
+                    val selectionWasPreserved = preservedIndex >= 0
+
                     current.copy(
                         routeStatus = RouteStatus.Ready(
-                            routes = scoredRoutes,
-                            selectedRouteIndex = targetIndex.coerceIn(0, (scoredRoutes.size - 1).coerceAtLeast(0)),
-                            hasUserSelectedRoute = prevReady?.hasUserSelectedRoute == true
+                            routes = finalOptions,
+                            selectedRouteIndex = if (selectionWasPreserved) {
+                                preservedIndex
+                            } else {
+                                0
+                            },
+                            hasUserSelectedRoute = selectionWasPreserved &&
+                                    prevReady?.hasUserSelectedRoute == true
                         )
                     )
                 } else {
